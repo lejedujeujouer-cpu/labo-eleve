@@ -895,6 +895,13 @@ function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, penda
       return { classe: c, ajoutes: ajoutes.length };
     }));
     // Liste des élèves exportée de Pronote (ou d'un tableur) en CSV : on retrouve les noms, l'enseignant choisit ensuite qui ajouter.
+    gerer('prof:historique', (id) => {
+      const c = classeGeree(id);
+      const { creerHistorique } = require('./historique');
+      const h = creerHistorique({ dossierDonnees, dossierClasse: (x) => dossierClasse(x) });
+      const parEleve = h.lire(id, (c.eleves || []).map((e) => e.id));
+      return { eleves: (c.eleves || []).map((e) => ({ id: e.id, nom: e.nom, evenements: parEleve[e.id] || [] })) };
+    });
     gerer('prof:eleves-csv', async (id) => {
       classeGeree(id, { ecriture: true });
       const choix = await pendantDialogue(() => dialog.showOpenDialog(obtenirFenetre(), {

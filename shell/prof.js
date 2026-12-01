@@ -541,6 +541,7 @@
       <div class="barre-contenu">
         <button class="principal" id="prof-ajout-eleves">+ Ajouter des élèves</button>
         <button class="secondaire" id="prof-csv-eleves" title="Fichier CSV exporté de Pronote (liste des élèves de la classe)">📄 Importer la liste Pronote (CSV)</button>
+        <button class="secondaire" id="prof-historique" title="Quand chaque élève a ouvert et fermé Labo Élève, et s'il en est sorti pendant le cours">🕑 Historique des connexions</button>
         <span style="align-self:center;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${statut}</span>
       </div>
       ${changements.map((x) => `<div class="alerte-doublon">⚠ L'ordinateur <b>${echapper(x.nomPoste)}</b> était celui de <b>${echapper(x.ancien.nom)}</b>${x.ancien.classe && x.ancien.classe !== x.classe ? ` (${echapper(x.ancien.classe)})` : ''}, mais il est maintenant connecté au nom de <b>${echapper(x.nom)}</b>, sans que tu l'aies libéré.
@@ -581,6 +582,7 @@
       afficherTableau();
     });
     // Import de la liste Pronote (CSV) : aperçu, l'enseignant coche les élèves à ajouter
+    $('#prof-historique').addEventListener('click', () => afficherHistorique(c));
     $('#prof-csv-eleves').addEventListener('click', async () => {
       const r = await P.elevesCsv(c.id);
       if (r.annule || !verifier(r)) return;
@@ -627,6 +629,74 @@
     if (ev.type === 'fermeture-urgence') return { css: 'fermeture', texte: `Labo Élève de ${ev.nom} a été fermé par un enseignant (fermeture d'urgence)` };
     if (ev.type === 'fermeture-forcee') return { css: 'grave', texte: `Labo Élève de ${ev.nom} a été fermé de force (Gestionnaire des tâches ?)` };
     return { css: 'grave', texte: `${ev.nom} a quitté Labo Élève pendant ${dureeCourte(ev.dureeMs)}` };
+  }
+  // ---------- Historique des connexions (conservé dans le dossier de la classe, envoyé par chaque PC d'élève) ----------
+  const HISTO = {
+    connexion: ['🟢', 'Connexion', 'ok'], fermeture: ['⏻', 'Fermeture de Labo Élève', ''], sortie: ['⚠️', 'Sortie de Labo Élève', 'grave'],
+    'fermeture-forcee': ['⛔', 'Fermé de force (Gestionnaire des tâches, extinction…)', 'grave'], 'fermeture-urgence': ['🔒', 'Fermeture d’urgence par un enseignant', ''],
+    reseau: ['📴', 'Connexion réseau perdue', 'attention'], 'examen-leve': ['🎓', 'Examen terminé sur place (mot de passe enseignant)', ''],
+    'examen-local': ['🎓', 'Examen sans réseau démarré avec le code', ''], 'deconnexion-prof': ['👋', 'Déconnecté par l’enseignant', ''], veille: ['💤', 'Mise en veille', ''],
+  };
+  const jourLong = (iso) => new Date(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  // une séance = de la connexion à la fermeture ; durée de présence
+  function seances(evs) {
+    const s = []; let cour = null;
+    for (const e of evs) {
+      if (e.type === 'connexion') { if (cour) s.push(cour); cour = { debut: e.a, fin: null, sorties: 0, dureeSorties: 0, forcee: false, poste: e.poste }; continue; }
+      if (!cour) continue;
+      if (e.type === 'sortie') { cour.sorties++; cour.dureeSorties += e.dureeMs || 0; }
+      if (e.type === 'fermeture-forcee') cour.forcee = true;
+      if (['fermeture', 'fermeture-urgence', 'fermeture-forcee', 'deconnexion-prof'].includes(e.type)) { cour.fin = e.a; s.push(cour); cour = null; }
+    }
+    if (cour) s.push(cour);
+    return s;
+  }
+  async function afficherHistorique(c) {
+    const r = await P.historique(c.id);
+    if (!verifier(r)) return;
+    const dlg = document.createElement('dialog');
+    dlg.className = 'dialogue dlg-historique';
+    const depuis = (j) => Date.now() - j * 86400000;
+    let periode = 7, choix = '';
+    const resume = (el) => {
+      const evs = el.evenements.filter((e) => Date.parse(e.a) >= depuis(periode));
+      const sorties = evs.filter((e) => e.type === 'sortie'), forcees = evs.filter((e) => e.type === 'fermeture-forcee');
+      const derniere = [...el.evenements].reverse().find((e) => e.type === 'connexion');
+      return { evs, sorties, forcees, derniere };
+    };
+    function dessiner() {
+      const eleves = r.eleves.filter((e) => !choix || e.id === choix);
+      const corps = choix ? detail(eleves[0]) : `<table class="tableau-histo"><tr><th>Élève</th><th>Dernière connexion</th><th>Connexions</th><th>Sorties</th><th>Fermé de force</th></tr>${r.eleves.map((el) => {
+        const x = resume(el);
+        return `<tr data-eleve="${el.id}" class="${x.sorties.length || x.forcees.length ? 'alerte' : ''}"><td><a href="#" data-eleve="${el.id}">${echapper(el.nom)}</a></td><td>${x.derniere ? `${jourLong(x.derniere.a)} à ${heureCourte(x.derniere.a)}` : '<span class="note-prof" style="display:inline">jamais</span>'}</td>
+          <td>${x.evs.filter((e) => e.type === 'connexion').length}</td><td>${x.sorties.length ? `⚠️ ${x.sorties.length} (${dureeCourte(x.sorties.reduce((t, e) => t + (e.dureeMs || 0), 0))})` : '—'}</td><td>${x.forcees.length ? '⛔ ' + x.forcees.length : '—'}</td></tr>`;
+      }).join('')}</table>`;
+      dlg.innerHTML = `<div class="dialogue-contenu">
+        <header><h2>🕑 Historique des connexions · ${echapper(c.nom)}</h2><button class="lien" data-fermer>Fermer</button></header>
+        <div class="rangee" style="gap:8px;flex-wrap:wrap;margin:6px 0 10px">
+          <select id="histo-eleve"><option value="">Tous les élèves</option>${r.eleves.map((e) => `<option value="${e.id}" ${e.id === choix ? 'selected' : ''}>${echapper(e.nom)}</option>`).join('')}</select>
+          <select id="histo-periode">${[[1, 'Aujourd’hui'], [7, '7 derniers jours'], [30, '30 derniers jours'], [365, 'Toute l’année']].map(([j, t]) => `<option value="${j}" ${j === periode ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        </div>
+        ${corps}
+        <p class="note-prof">Chaque ordinateur d’élève note ses connexions et ses sorties, même sans le suivi en direct (à la maison, en 4G…), et les envoie dans le dossier de la classe dès qu’il le peut. Une « sortie » = l’élève a quitté la fenêtre de Labo Élève en mode focus ou examen (Alt+Tab, touche Windows, autre programme…).</p></div>`;
+      dlg.querySelector('[data-fermer]').addEventListener('click', () => { dlg.close(); dlg.remove(); });
+      dlg.querySelector('#histo-eleve').addEventListener('change', (e) => { choix = e.target.value; dessiner(); });
+      dlg.querySelector('#histo-periode').addEventListener('change', (e) => { periode = +e.target.value; dessiner(); });
+      dlg.querySelectorAll('a[data-eleve]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); choix = a.dataset.eleve; dessiner(); }));
+    }
+    function detail(el) {
+      const x = resume(el);
+      if (!x.evs.length) return '<p class="vide">Aucun événement sur cette période.</p>';
+      const s = seances(x.evs);
+      const bilan = s.length ? `<p><b>${s.length}</b> séance(s) · présence totale <b>${dureeCourte(s.reduce((t, z) => t + Math.max(0, (Date.parse(z.fin || z.debut) - Date.parse(z.debut))), 0))}</b> · sorties : <b>${x.sorties.length}</b>${x.forcees.length ? ` · fermetures forcées : <b>${x.forcees.length}</b>` : ''}</p>` : '';
+      const parJour = new Map();
+      for (const e of [...x.evs].reverse()) { const j = jourLong(e.a); if (!parJour.has(j)) parJour.set(j, []); parJour.get(j).push(e); }
+      return bilan + [...parJour].map(([j, evs]) => `<h4 class="histo-jour">${j}</h4><ul class="journal-seance histo">${evs.map((e) => {
+        const [ic, nom, css] = HISTO[e.type] || ['•', e.type, ''];
+        return `<li class="${css}"><span class="heure">${heureCourte(e.a)}</span><span>${ic} ${nom}${e.dureeMs ? ` pendant <b>${dureeCourte(e.dureeMs)}</b>` : ''}${e.examen ? ' <b>(pendant un examen)</b>' : ''}${e.poste ? ` <span class="note-prof" style="display:inline">· ${echapper(e.poste)}</span>` : ''}</span></li>`;
+      }).join('')}</ul>`).join('');
+    }
+    document.body.append(dlg); dessiner(); dlg.showModal();
   }
   function journalClasse(s, c) {
     const liste = s.ok ? (s.journal || []).filter((ev) => ev.classeId === c.id) : [];

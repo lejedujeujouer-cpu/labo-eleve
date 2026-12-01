@@ -13,6 +13,7 @@ const { creerModeClasse } = require('./mode-classe');
 const { creerEspaceClasses } = require('./espace-classes');
 const { creerNuage, analyserLien } = require('./nuage');
 const { creerTrousseau } = require('./chiffrement');
+const { creerHistorique } = require('./historique');
 const { creerSuivi } = require('./suivi');
 const { creerOffice } = require('./office');
 const { creerEvaluations } = require('./evaluations');
@@ -123,6 +124,18 @@ function lireConfigBrute() {
 }
 // Dossier partagé sur Nuage (lien de partage) : toute l'application travaille dans la copie locale synchronisée.
 let nuage = null;
+let historique = null;
+// « connexion » : une fois par classe et par ouverture de l'application (changer de matière n'en ajoute pas)
+const connexionsNotees = new Set();
+let eleveActif = null, fermetureNotee = false; // fermeture de l'application : notée une seule fois
+function noterConnexion(eleve) {
+  if (EDITION === 'prof' || !historique || !eleve || !eleve.classeId || !eleve.eleveId) return;
+  const cle = eleve.classeId + '|' + eleve.eleveId;
+  if (connexionsNotees.has(cle)) return;
+  eleveActif = eleve;
+  connexionsNotees.add(cle);
+  historique.noter(eleve, { type: 'connexion' });
+}
 let dernierCompteProf = null; // enseignant connecté sur ce PC (pour sa clé)
 // Clés de chiffrement de ce PC (enseignant ou élève) : la clé privée est protégée par Windows (safeStorage)
 let trousseau = null;
@@ -1658,14 +1671,17 @@ if (!app.requestSingleInstanceLock()) {
       racinesSupp: () => (lireConfig().dossiersSupp || []).map((d) => path.join(d, 'Classes')),
       ouvrirChemin: (p) => shell.openPath(p),
       dossierDocuments, cheminLibre, nomFichierSur, urlPadValide, dossierDonnees: () => app.getPath('userData'),
-      surIdentification: (eleve) => { suivi.definirEleve(eleve); majFocus(); if (eleve && eleve.classeId && eleve.eleveId) publierCle(`eleve:${eleve.classeId}:${eleve.eleveId}`); },
+      surIdentification: (eleve) => { noterConnexion(eleve); suivi.definirEleve(eleve); majFocus(); if (eleve && eleve.classeId && eleve.eleveId) publierCle(`eleve:${eleve.classeId}:${eleve.eleveId}`); },
       surDeverrouillage: (mdp, compteId) => { suivi.demarrer(mdp, compteId); if (compteId) { dernierCompteProf = compteId; publierCle('prof:' + compteId); } },
       surLiberation: (mdp) => suivi.enregistrerLiberation(mdp),
       surExamenLeve: () => { suivi.ajouterEvenement({ type: 'examen-leve' }); majFocus(); },
       surExamenLocal: () => { majFocus(); suivi.ajouterEvenement({ type: 'examen-local' }); },
       surVerrouillage: () => suivi.arreter(),
     });
-    suivi = creerSuivi({ app, ipcMain, obtenirFenetre: () => fenetre, racineClasses: espace.racine, estProfDeverrouille: espace.estProfDeverrouille, surDeconnexion: (classeId) => espace.oublierInscription(classeId), enExamen: () => !!classe.examenActif() });
+    // Historique des connexions (persistant, dans le dossier de la classe) : PC de l'élève seulement
+    historique = creerHistorique({ dossierDonnees: () => app.getPath('userData'), dossierClasse: (id) => { try { return espace.racine() ? path.join(espace.racinePour(id), id) : null; } catch { return null; } }, poste: () => ({ nom: os.hostname() }) });
+    if (EDITION !== 'prof') setInterval(() => { try { historique.vider(); } catch { /* plus tard */ } }, 60_000);
+    suivi = creerSuivi({ surHistorique: (el, ev) => { if (EDITION !== 'prof' && el) { if (ev.type === 'fermeture') { if (fermetureNotee) return; fermetureNotee = true; } historique.noter(el, ev); } }, app, ipcMain, obtenirFenetre: () => fenetre, racineClasses: espace.racine, estProfDeverrouille: espace.estProfDeverrouille, surDeconnexion: (classeId) => espace.oublierInscription(classeId), enExamen: () => !!classe.examenActif() });
     creerEvaluations({ app, ipcMain, espace, lireConfig, edition: EDITION, dossierDonnees: () => app.getPath('userData'),
       dialogues: { ouvrir: ouvrirDialogue, enregistrer: (o) => classe.pendantDialogue(() => dialog.showSaveDialog(fenetre, o)) } });
     enregistrerIPC();
@@ -1682,6 +1698,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch { /* déjà fait */ } });
   // Avant de quitter : un dernier envoi vers Nuage (4 s au plus), pour ne pas garder une copie seulement sur ce PC
+  // fermeture « normale » (fenêtre fermée hors mode focus) : notée dans l'historique
+  app.on('before-quit', () => { if (EDITION !== 'prof' && historique && eleveActif && !fermetureNotee) { fermetureNotee = true; try { historique.noter(eleveActif, { type: 'fermeture' }); } catch { /* sans importance */ } } });
   let nuageFini = false;
   app.on('before-quit', (e) => {
     if (nuageFini || !tousLesNuages().length) return;

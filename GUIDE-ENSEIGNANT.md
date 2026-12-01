@@ -446,6 +446,15 @@ Tant que l'**espace professeur est ouvert** (déverrouillé) sur ton PC, chaque 
 - Quand tu verrouilles l'espace professeur ou fermes l'application, le suivi s'arrête ; les élèves continuent à travailler normalement.
 - L'ordinateur est reconnu par une empreinte de son identifiant Windows (jamais l'identifiant lui-même) et affiché avec son nom Windows (ex. PC-SALLE-01).
 
+### 🕑 Historique des connexions (conservé)
+
+Onglet **Élèves** d’une classe → **🕑 Historique des connexions**. Chaque PC d’élève note lui-même :
+- 🟢 **connexion** (ouverture de Labo Élève dans la classe) et ⏻ **fermeture** ;
+- ⚠️ **sortie** de Labo Élève pendant le mode focus ou l’examen (Alt+Tab, touche Windows, autre programme…), avec sa durée ;
+- ⛔ **fermeture forcée** (Gestionnaire des tâches, extinction du PC…), 📴 **coupure réseau**, 🎓 examen terminé sur place, 👋 déconnexion par l’enseignant.
+
+Ces événements sont rangés dans le dossier de la classe (dossier `historique` de la classe, chiffrés sur Nuage) : contrairement au *journal de la séance*, ils sont **conservés** et fonctionnent **aussi avec Nuage, à la maison ou en 4G** (envoyés dès que le PC peut atteindre le dossier). La fenêtre montre un résumé par élève (dernière connexion, nombre de connexions, de sorties et de fermetures forcées, en couleur s’il y a un problème) ; clic sur un élève : ses séances jour par jour, avec la durée de présence. Période : aujourd’hui, 7 jours, 30 jours ou l’année.
+
 ### Alerte « ordinateur d'un autre élève »
 
 Chaque élève a son propre ordinateur. Ton PC **retient à quel élève appartient chaque ordinateur** (fichier `Classes\postes-connus.json` du dossier partagé), d'une séance à l'autre.

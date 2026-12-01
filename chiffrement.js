@@ -117,6 +117,7 @@ function creerTrousseau({ dossierDonnees, protection = null, nomFichierSur = (x)
     const c = p[1], j = (x) => x.replace(/\.json$/, '');
     if (p[2] === 'evaluations' && p.length === 6 && ['copies', 'corrections', 'sujets'].includes(p[4]) && p[5].endsWith('.json')) return { classeId: c, eleve: j(p[5]) };
     if (p[2] === 'notes' && p.length === 4 && p[3].endsWith('.json')) return { classeId: c, eleve: j(p[3]) };
+    if (p[2] === 'historique' && p.length === 4 && p[3].endsWith('.json')) return { classeId: c, eleve: j(p[3]) };
     if (p[2] === 'travaux' && p.length === 5 && p[4].endsWith('.json')) return { classeId: c, eleve: j(p[4]) };
     if (p[2] === 'travaux' && p.length === 6 && p[4] === 'retours' && p[5].endsWith('.json')) return { classeId: c, eleve: j(p[5]) };
     if (p[2] === 'entrainement' && p[3] === 'suivi' && p.length === 5) return { classeId: c, eleve: j(p[4]) };

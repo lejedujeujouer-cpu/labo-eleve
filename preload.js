@@ -130,6 +130,7 @@ contextBridge.exposeInMainWorld('labo', {
     cloturerToutes: (annee) => ipcRenderer.invoke('prof:classes-cloturer-toutes', annee),
     ajouterEleves: (id, noms) => ipcRenderer.invoke('prof:eleves-ajouter', id, noms),
     elevesCsv: (id) => ipcRenderer.invoke('prof:eleves-csv', id),
+    historique: (id) => ipcRenderer.invoke('prof:historique', id),
     supprimerEleve: (id, eleveId) => ipcRenderer.invoke('prof:eleve-supprimer', id, eleveId),
     ajouterDossier: (id, parent, nom, style) => ipcRenderer.invoke('prof:ajouter-dossier', id, parent, nom, style),
     styleDossier: (id, el, style) => ipcRenderer.invoke('prof:style-dossier', id, el, style),

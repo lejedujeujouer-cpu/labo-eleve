@@ -20,7 +20,7 @@ const ID_ELEVE = /^[a-f0-9]{8}$/;
 const ID_CLASSE = /^[a-z0-9-]{1,60}$/;
 const ID_POSTE = /^[a-f0-9]{24}$/;
 
-function creerSuivi({ app, ipcMain, obtenirFenetre, racineClasses, estProfDeverrouille, surDeconnexion = () => {}, enExamen = () => false }) {
+function creerSuivi({ app, ipcMain, obtenirFenetre, racineClasses, estProfDeverrouille, surDeconnexion = () => {}, enExamen = () => false, surHistorique = () => {} }) {
   const lireJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
   // Un fichier de suivi par enseignant (plusieurs enseignants peuvent suivre leurs classes en même temps).
   // L'ancien compte unique garde les noms d'origine (compatibles avec les versions précédentes).
@@ -236,6 +236,7 @@ function creerSuivi({ app, ipcMain, obtenirFenetre, racineClasses, estProfDeverr
   function ajouterEvenement(ev, envoyerTout = true) {
     const liste = lireJson(fichierAttente(), []);
     liste.push({ id: crypto.randomBytes(6).toString('hex'), type: ev.type, a: ev.a || new Date().toISOString(), dureeMs: ev.dureeMs || 0, examen: ev.examen === undefined ? enExamen() : !!ev.examen });
+    try { surHistorique(eleve, { ...ev, examen: ev.examen === undefined ? enExamen() : !!ev.examen }); } catch { /* l'historique ne doit rien bloquer */ }
     fs.mkdirSync(app.getPath('userData'), { recursive: true });
     fs.writeFileSync(fichierAttente(), JSON.stringify(liste.slice(-100)));
     if (eleve && envoyerTout) envoyerSignal();
@@ -305,6 +306,7 @@ function creerSuivi({ app, ipcMain, obtenirFenetre, racineClasses, estProfDeverr
     }
     const deconnexion = recues.find((r) => r.deconnecter);
     if (deconnexion && eleve) {
+      try { surHistorique(eleve, { type: 'deconnexion-prof' }); } catch { /* sans importance */ }
       const classeId = eleve.classeId;
       eleve = null;
       surDeconnexion(classeId); // efface l'inscription de l'élève dans cette classe, sur ce PC
