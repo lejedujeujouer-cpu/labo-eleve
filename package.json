@@ -71,6 +71,7 @@
     },
     "nsis": {
       "oneClick": false,
+      "include": "scripts/installateur.nsh",
       "perMachine": true,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
