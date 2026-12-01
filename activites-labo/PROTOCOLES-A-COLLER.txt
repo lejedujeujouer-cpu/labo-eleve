@@ -1,0 +1,49 @@
+=====================================================================
+ACTIVITÉ 1 — DÉPHASAGE  (Labo de physique)
+=====================================================================
+Labo Prof › Outils des élèves › Labo de physique › ➕ Créer mon expérience
+
+Titre : Déphasage de deux tensions sinusoïdales
+Thème : Électricité
+Niveaux : 1re, Tle
+Consigne / objectif :
+Observer deux tensions sinusoïdales de même fréquence, comprendre ce qu’est le déphasage (avance, retard, phase, opposition) et savoir le mesurer à l’oscilloscope : φ = 360 × Δt / T.
+Contenu : 🖥️ Simulateur installé → choisir le fichier dephasage.html
+
+Protocole (copier tout le bloc ci-dessous, une étape par ligne) :
+Mode « Découvrir » : observe les deux courbes sur l’écran de l’oscilloscope (u₁ en jaune, u₂ en bleu).
+Règle le déphasage sur 0° (bouton « En phase ») : que remarques-tu sur les maximums des deux courbes ?
+Clique sur « Opposition (180°) » : que se passe-t-il quand u₁ est maximale ?
+Règle φ sur +60° : quelle courbe atteint son maximum en premier ?
+Avec la base de temps 2 ms/div, combien de divisions dure une période ? En déduire T.
+Place le curseur A sur un maximum de u₁ et le curseur B sur le maximum de u₂ le plus proche : quelle est la valeur de Δt ?
+Calcule φ = 360 × Δt / T : retrouves-tu 60° ?
+Regarde les vecteurs de Fresnel puis clique sur « Faire tourner » : l’angle entre les deux vecteurs change-t-il ?
+Change la fréquence : Δt change-t-il ? Et φ ?
+Passe en mode « Mesurer » et réussis 3 mesures de suite.
+Quelle relation permet de calculer le déphasage en radians ?
+
+=====================================================================
+ACTIVITÉ 2 — LE CERCLE TRIGONOMÉTRIQUE  (Labo de maths)
+=====================================================================
+Labo Prof › Outils des élèves › Labo de maths › ➕ Créer mon expérience
+
+Titre : Le cercle trigonométrique
+Thème : Géométrie et trigonométrie
+Niveaux : 1re, Tle
+Consigne / objectif :
+Découvrir le cercle trigonométrique : repérer un angle en degrés et en radians, lire le cosinus et le sinus d’un angle, connaître les valeurs remarquables et faire le lien avec les courbes sinus et cosinus.
+Contenu : 🖥️ Simulateur installé → choisir le fichier cercle-trigonometrique.html
+
+Protocole (copier tout le bloc ci-dessous, une étape par ligne) :
+Déplace le point M et observe : où se trouve le point I, à partir duquel on mesure l’angle ?
+Dans quel sens tourne-t-on pour que l’angle augmente ?
+Place M à 90°, puis 180°, puis 270° : combien vaut un tour complet en degrés ? Et en radians ?
+Coche « Graduer en radians » : à combien de radians correspond 180° ?
+Place M à 60° : quelle est la valeur de cos θ ? Et de sin θ ?
+Le segment bleu donne cos θ et le segment rouge donne sin θ : sur quel axe lit-on chacun ?
+Place M dans chacun des 4 quarts de cercle : quel est le signe de cos θ et de sin θ dans chaque cas ?
+Coche « Afficher les points associés » : compare cos θ et cos(−θ). Que remarques-tu ?
+Clique sur « Faire un tour complet » et observe le cercle « déroulé » : quelle courbe donne sin θ ?
+Pourquoi cos θ et sin θ sont-ils toujours compris entre −1 et 1 ?
+Passe en mode « Défis » et obtiens au moins 8 bonnes réponses sur 10.

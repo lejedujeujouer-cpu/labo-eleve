@@ -186,6 +186,13 @@ L'application vérifie la signature et l'empreinte du fichier avant de l'install
 
 ⚠ Les PC qui ont encore la version 1.0 doivent recevoir la version 1.1 **une dernière fois à la main** (installeur habituel) : c'est elle qui apporte la mise à jour automatique.
 
+### Mises à jour automatiques par Nuage (élèves avec leur propre PC)
+
+Labo Élève vérifie tout seul (au démarrage, puis toutes les 30 minutes) s'il existe une nouvelle version dans un **dossier Nuage réservé aux mises à jour**. Si oui, l'élève voit en bas de l'écran **« 🎁 Nouvelle version … disponible → Installer »** : un clic télécharge la nouvelle version, Windows demande l'autorisation (« Oui »), et l'application redémarre à jour. Rien à télécharger soi-même.
+- Le dossier a **deux liens de partage** : un lien **en lecture seule** (intégré à Labo Élève, dans `mise-a-jour.json`), et un lien **avec le droit d'écrire**, gardé secret sur le PC du développeur (`cles-signature/publication-nuage.txt`).
+- Publier une nouvelle version : `npm run publier-nuage -- --notes "Ce qui change"` (après avoir construit les installateurs). La fiche de version est **signée** : une fausse mise à jour est refusée, et l'installateur téléchargé est vérifié par son empreinte avant d'être lancé.
+- Pas de mise à jour pendant un examen, le mode classe ou le mode focus : l'élève l'installe après la séance.
+
 ### Un(e) collègue veut modifier l'application (avec Claude)
 
 1. **Créer le kit** : `npm run kit` → `kit-enseignant/Labo-kit-<version>-<date>.zip`. C'est une copie du projet **sans la clé de signature** : elle ne permet pas de publier quoi que ce soit chez les élèves. Le fichier `LISEZMOI-KIT.txt` explique tout au collègue.

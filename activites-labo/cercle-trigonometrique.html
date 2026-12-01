@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le cercle trigonométrique</title>
+<style>
+  :root { --fond: #f3f5fb; --carte: #fff; --texte: #1b2233; --doux: #5d6679; --bord: #dfe3ee; --cos: #2563eb; --sin: #dc2626; --angle: #7c3aed; --accent: #5865f2; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", Arial, sans-serif; background: var(--fond); color: var(--texte); font-size: 15px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--carte); border-bottom: 1px solid var(--bord); }
+  header h1 { font-size: 19px; margin: 0; flex: 1; min-width: 220px; }
+  .modes { display: flex; gap: 6px; }
+  button { font: inherit; border: 1px solid var(--bord); background: #fff; border-radius: 9px; padding: 6px 12px; cursor: pointer; color: var(--texte); }
+  button:hover { border-color: var(--accent); }
+  button.actif, button.principal { background: var(--accent); color: #fff; border-color: var(--accent); }
+  main { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, 1fr); gap: 12px; padding: 12px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 12px; }
+  .carte + .carte { margin-top: 12px; }
+  .carte h2 { font-size: 15px; margin: 0 0 8px; color: var(--doux); text-transform: uppercase; letter-spacing: .04em; }
+  .cercle { width: 100%; aspect-ratio: 1; max-width: 560px; margin: 0 auto; touch-action: none; cursor: grab; }
+  .courbes { width: 100%; aspect-ratio: 2.2; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .valeurs { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .valeurs dt { font-weight: 600; } .valeurs dd { margin: 0; }
+  .c { color: var(--cos); font-weight: 700; } .s { color: var(--sin); font-weight: 700; } .a { color: var(--angle); font-weight: 700; }
+  .options { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .options label { display: flex; gap: 8px; align-items: center; }
+  .ligne { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .aide { color: var(--doux); font-size: 13.5px; }
+  .rappel { background: #f7f8fc; border-radius: 10px; padding: 8px 10px; line-height: 1.6; font-size: 14px; }
+  .consigne { font-size: 18px; margin: 4px 0 10px; line-height: 1.5; }
+  input[type=text] { font: inherit; padding: 6px 9px; border: 1px solid var(--bord); border-radius: 8px; width: 160px; }
+  .retour { margin-top: 8px; padding: 8px 10px; border-radius: 10px; display: none; line-height: 1.5; }
+  .retour.ok { display: block; background: #f0fdf4; border: 1px solid #86efac; }
+  .retour.ko { display: block; background: #fef2f2; border: 1px solid #fca5a5; }
+  .score { font-weight: 700; color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⭕ Le cercle trigonométrique</h1>
+  <div class="modes"><button id="m-decouvrir" class="actif">🔍 Découvrir</button><button id="m-defis">🎯 Défis</button></div>
+</header>
+<main>
+  <section class="carte">
+    <h2>Le cercle (rayon 1)</h2>
+    <div class="cercle" id="zone"><canvas id="cv"></canvas></div>
+    <p class="aide" style="text-align: center; margin: 6px 0 0;">Fais glisser le point <b>M</b> sur le cercle. L’angle se mesure à partir du point I (1 ; 0), dans le <b>sens inverse des aiguilles d’une montre</b>.</p>
+  </section>
+
+  <section>
+    <div class="carte" id="panneau-decouvrir">
+      <h2>Le point M</h2>
+      <dl class="valeurs" id="valeurs"></dl>
+      <div class="options">
+        <label><input type="checkbox" id="o-aimant" checked> Aimanter sur les angles remarquables (tous les 15°)</label>
+        <label><input type="checkbox" id="o-remarquables"> Afficher les angles remarquables</label>
+        <label><input type="checkbox" id="o-associes"> Afficher les points associés (−θ, π − θ, π + θ)</label>
+        <label><input type="checkbox" id="o-radians"> Graduer en radians</label>
+      </div>
+      <div class="ligne"><button id="tour">▶ Faire un tour complet</button></div>
+    </div>
+
+    <div class="carte" id="panneau-defis" hidden>
+      <h2>Défi <span class="score" id="score"></span></h2>
+      <div class="consigne" id="consigne"></div>
+      <div id="reponse-zone"></div>
+      <div class="ligne"><button class="principal" id="verifier">✔ Vérifier</button><button id="suivant">🎲 Défi suivant</button><button id="indice">💡 Indice</button></div>
+      <div class="retour" id="retour"></div>
+    </div>
+
+    <div class="carte">
+      <h2>Le cercle « déroulé »</h2>
+      <div class="courbes"><canvas id="cv2"></canvas></div>
+      <p class="aide" style="margin: 6px 0 0;">Quand M tourne, sa hauteur (<span class="s">sin θ</span>) et son abscisse (<span class="c">cos θ</span>) dessinent les courbes sinus et cosinus : ce sont les tensions sinusoïdales de l’électricité.</p>
+    </div>
+
+    <div class="carte">
+      <h2>À retenir</h2>
+      <div class="rappel">
+        • Un tour complet = <b>360°</b> = <b>2π rad</b> ; un demi-tour = 180° = π rad.<br>
+        • Conversion : angle en rad = angle en degrés × π / 180.<br>
+        • Les coordonnées de M sont <b>(<span class="c">cos θ</span> ; <span class="s">sin θ</span>)</b>, toujours entre −1 et 1.<br>
+        • cos²θ + sin²θ = 1 (théorème de Pythagore dans le cercle).
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const fmt = (x, d = 3) => (Math.abs(x) < 1e-9 ? 0 : Math.round(x * 10 ** d) / 10 ** d).toLocaleString('fr-FR');
+  const etat = { theta: 30, mode: 'decouvrir', defi: null, score: [0, 0], placer: false };
+
+  // ---------- Valeurs exactes et écritures en π ----------
+  const pgcd = (a, b) => (b ? pgcd(b, a % b) : a);
+  function enPi(deg) { // 150 → « 5π/6 »
+    const d = ((Math.round(deg) % 360) + 360) % 360;
+    if (d === 0) return '0';
+    const g = pgcd(d, 180), p = d / g, q = 180 / g;
+    return `${p === 1 ? '' : p}π${q === 1 ? '' : '/' + q}`;
+  }
+  const remarquable = (deg) => Math.abs(deg % 15) < 1e-6 && (Math.round(deg) % 30 === 0 || Math.round(deg) % 45 === 0);
+  function exact(deg) { // cos et sin exacts pour 0, 30, 45, 60, 90… sinon null
+    const d = ((Math.round(deg) % 360) + 360) % 360;
+    if (!remarquable(d)) return null;
+    const base = { 0: ['1', '0'], 30: ['√3/2', '1/2'], 45: ['√2/2', '√2/2'], 60: ['1/2', '√3/2'], 90: ['0', '1'] };
+    const ref = d <= 90 ? d : d <= 180 ? 180 - d : d <= 270 ? d - 180 : 360 - d;
+    let [c, s] = base[ref];
+    const sc = d > 90 && d < 270 ? -1 : 1, ss = d > 180 ? -1 : 1;
+    const signe = (v, k) => (v === '0' ? '0' : (k < 0 ? '−' : '') + v);
+    return { cos: signe(c, sc), sin: signe(s, ss) };
+  }
+  const quadrant = (deg) => { const d = ((deg % 360) + 360) % 360; return d === 0 || d === 90 || d === 180 || d === 270 ? 0 : d < 90 ? 1 : d < 180 ? 2 : d < 270 ? 3 : 4; };
+
+  // ---------- Dessin du cercle ----------
+  function preparer(canvas) {
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr));
+    const cx = canvas.getContext('2d'); cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { cx, w: r.width, h: r.height };
+  }
+  let geo = null;
+  function dessinerCercle() {
+    const { cx, w, h } = preparer($('cv'));
+    const R = Math.min(w, h) * 0.36, O = { x: w / 2, y: h / 2 };
+    geo = { R, O };
+    const P = (deg, r = R) => ({ x: O.x + r * Math.cos((deg * Math.PI) / 180), y: O.y - r * Math.sin((deg * Math.PI) / 180) });
+    const rad = $('o-radians').checked;
+    cx.clearRect(0, 0, w, h);
+    // axes
+    cx.strokeStyle = '#94a3b8'; cx.lineWidth = 1.2;
+    cx.beginPath(); cx.moveTo(O.x - R * 1.3, O.y); cx.lineTo(O.x + R * 1.3, O.y); cx.moveTo(O.x, O.y + R * 1.3); cx.lineTo(O.x, O.y - R * 1.3); cx.stroke();
+    cx.fillStyle = '#64748b'; cx.font = '13px system-ui';
+    [[1, 0, '1'], [-1, 0, '−1'], [0, 1, '1'], [0, -1, '−1']].forEach(([a, b, t]) => cx.fillText(t, O.x + a * R + (a ? (a > 0 ? 5 : -18) : 6), O.y - b * R + (b ? (b > 0 ? -6 : 16) : 15)));
+    cx.fillText('O', O.x - 14, O.y + 15);
+    // cercle
+    cx.strokeStyle = '#334155'; cx.lineWidth = 2; cx.beginPath(); cx.arc(O.x, O.y, R, 0, 2 * Math.PI); cx.stroke();
+    // angles remarquables
+    if ($('o-remarquables').checked) {
+      for (let d = 0; d < 360; d += 15) {
+        if (!remarquable(d)) continue;
+        const p = P(d), q = P(d, R * 1.17);
+        cx.fillStyle = '#94a3b8'; cx.beginPath(); cx.arc(p.x, p.y, 3, 0, 2 * Math.PI); cx.fill();
+        cx.fillStyle = '#475569'; cx.font = '12px system-ui'; const t = rad ? enPi(d) : d + '°';
+        cx.fillText(t, q.x - cx.measureText(t).width / 2, q.y + 4);
+      }
+    }
+    const th = etat.theta, M = P(th);
+    // arc de l'angle
+    cx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--angle'); cx.lineWidth = 3;
+    cx.beginPath(); cx.arc(O.x, O.y, R * 0.22, 0, (-th * Math.PI) / 180, true); cx.stroke();
+    // projections
+    const cosC = getComputedStyle(document.body).getPropertyValue('--cos'), sinC = getComputedStyle(document.body).getPropertyValue('--sin');
+    cx.setLineDash([5, 4]); cx.strokeStyle = '#94a3b8'; cx.lineWidth = 1.2;
+    cx.beginPath(); cx.moveTo(M.x, M.y); cx.lineTo(M.x, O.y); cx.moveTo(M.x, M.y); cx.lineTo(O.x, M.y); cx.stroke(); cx.setLineDash([]);
+    cx.lineWidth = 5; cx.strokeStyle = cosC; cx.beginPath(); cx.moveTo(O.x, O.y); cx.lineTo(M.x, O.y); cx.stroke();
+    cx.strokeStyle = sinC; cx.beginPath(); cx.moveTo(O.x, O.y); cx.lineTo(O.x, M.y); cx.stroke();
+    // rayon OM
+    cx.strokeStyle = '#1b2233'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(O.x, O.y); cx.lineTo(M.x, M.y); cx.stroke();
+    // points associés
+    if ($('o-associes').checked) {
+      [[-th, '−θ', '#0f766e'], [180 - th, 'π − θ', '#b45309'], [180 + th, 'π + θ', '#be185d']].forEach(([d, nom, coul]) => {
+        const p = P(d); cx.fillStyle = coul; cx.beginPath(); cx.arc(p.x, p.y, 6, 0, 2 * Math.PI); cx.fill();
+        cx.font = 'bold 13px system-ui'; cx.fillText(nom, p.x + (p.x >= O.x ? 9 : -9 - cx.measureText(nom).width), p.y - 8);
+      });
+    }
+    // étiquettes cos / sin
+    cx.font = 'bold 14px system-ui';
+    cx.fillStyle = cosC; cx.fillText('cos θ', (O.x + M.x) / 2 - 18, O.y + (M.y > O.y ? -10 : 20));
+    cx.fillStyle = sinC; cx.fillText('sin θ', O.x + (M.x > O.x ? -50 : 8), (O.y + M.y) / 2 + 4);
+    cx.fillStyle = getComputedStyle(document.body).getPropertyValue('--angle'); cx.fillText('θ', O.x + R * 0.27 * Math.cos(((th / 2) * Math.PI) / 180) + 2, O.y - R * 0.27 * Math.sin(((th / 2) * Math.PI) / 180) + 5);
+    // I et M
+    cx.fillStyle = '#334155'; cx.fillText('I', O.x + R + 6, O.y - 6);
+    const cache = etat.mode === 'defis' && etat.defi && etat.defi.type === 'placer' && !etat.placer;
+    if (!cache) {
+      cx.fillStyle = '#1b2233'; cx.beginPath(); cx.arc(M.x, M.y, 9, 0, 2 * Math.PI); cx.fill();
+      cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(M.x, M.y, 4, 0, 2 * Math.PI); cx.fill();
+      cx.fillStyle = '#1b2233'; cx.font = 'bold 16px system-ui'; cx.fillText('M', M.x + (M.x >= O.x ? 12 : -26), M.y + (M.y <= O.y ? -10 : 22));
+    }
+  }
+
+  // ---------- Courbes déroulées ----------
+  function dessinerCourbes() {
+    const { cx, w, h } = preparer($('cv2'));
+    const g = 34, d = 8, L = w - g - d, mid = h / 2, A = h * 0.38;
+    const X = (deg) => g + (deg / 360) * L;
+    cx.clearRect(0, 0, w, h);
+    cx.strokeStyle = '#94a3b8'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(g, mid); cx.lineTo(w - d, mid); cx.moveTo(g, mid - A - 6); cx.lineTo(g, mid + A + 6); cx.stroke();
+    cx.fillStyle = '#64748b'; cx.font = '11px system-ui';
+    cx.fillText('1', g - 12, mid - A + 4); cx.fillText('−1', g - 18, mid + A + 4);
+    const rad = $('o-radians').checked;
+    for (let k = 90; k <= 360; k += 90) { cx.beginPath(); cx.moveTo(X(k), mid - 3); cx.lineTo(X(k), mid + 3); cx.stroke(); const t = rad ? enPi(k).replace(/^0$/, '2π') : k + '°'; cx.fillText(k === 360 && rad ? '2π' : t, X(k) - (k === 360 ? 26 : 12), mid + 15); }
+    const courbe = (f, coul) => { cx.strokeStyle = coul; cx.lineWidth = 2.2; cx.beginPath(); for (let k = 0; k <= 360; k += 2) { const y = mid - A * f((k * Math.PI) / 180); if (k === 0) cx.moveTo(X(k), y); else cx.lineTo(X(k), y); } cx.stroke(); };
+    const st = getComputedStyle(document.body);
+    courbe(Math.cos, st.getPropertyValue('--cos')); courbe(Math.sin, st.getPropertyValue('--sin'));
+    const th = ((etat.theta % 360) + 360) % 360, r = (th * Math.PI) / 180;
+    cx.strokeStyle = 'rgba(124,58,237,.6)'; cx.setLineDash([4, 4]); cx.beginPath(); cx.moveTo(X(th), mid - A - 6); cx.lineTo(X(th), mid + A + 6); cx.stroke(); cx.setLineDash([]);
+    if (etat.mode === 'defis' && etat.defi && ['lire', 'signe', 'placer'].includes(etat.defi.type)) return; // en défi, les courbes ne donnent pas la réponse
+    [[Math.cos(r), st.getPropertyValue('--cos')], [Math.sin(r), st.getPropertyValue('--sin')]].forEach(([v, c]) => { cx.fillStyle = c; cx.beginPath(); cx.arc(X(th), mid - A * v, 5, 0, 2 * Math.PI); cx.fill(); });
+  }
+
+  // ---------- Panneau des valeurs ----------
+  function afficherValeurs() {
+    const d = ((etat.theta % 360) + 360) % 360, r = (d * Math.PI) / 180, e = exact(d);
+    const radTxt = remarquable(d) || d % 15 === 0 ? `${enPi(d)} ≈ ${fmt(r)} rad` : `≈ ${fmt(r)} rad`;
+    $('valeurs').innerHTML = `<dt>Angle θ</dt><dd class="a">${fmt(d, 1)}°</dd><dt>En radians</dt><dd class="a">${radTxt}</dd>`
+      + `<dt>cos θ</dt><dd class="c">${e ? e.cos + ' ≈ ' : ''}${fmt(Math.cos(r))}</dd><dt>sin θ</dt><dd class="s">${e ? e.sin + ' ≈ ' : ''}${fmt(Math.sin(r))}</dd>`
+      + `<dt>M</dt><dd>( <span class="c">${fmt(Math.cos(r), 2)}</span> ; <span class="s">${fmt(Math.sin(r), 2)}</span> )</dd>`
+      + `<dt>Quadrant</dt><dd>${quadrant(d) ? quadrant(d) + (quadrant(d) === 1 ? 'er' : 'e') + ' quart de cercle : cos ' + (Math.cos(r) > 0 ? '> 0' : '< 0') + ', sin ' + (Math.sin(r) > 0 ? '> 0' : '< 0') : 'sur un axe'}</dd>`;
+  }
+  const tout = () => { if (etat.mode === 'decouvrir') afficherValeurs(); dessinerCercle(); dessinerCourbes(); };
+
+  // ---------- Déplacer M ----------
+  let tire = false;
+  function angleDe(e) {
+    const r = $('cv').getBoundingClientRect();
+    let a = (Math.atan2(-(e.clientY - r.top - geo.O.y), e.clientX - r.left - geo.O.x) * 180) / Math.PI;
+    a = (a + 360) % 360;
+    if ($('o-aimant').checked && etat.mode === 'decouvrir') a = Math.round(a / 15) * 15 % 360;
+    return a;
+  }
+  $('zone').addEventListener('pointerdown', (e) => { tire = true; $('zone').setPointerCapture(e.pointerId); etat.theta = angleDe(e); etat.placer = true; tout(); });
+  $('zone').addEventListener('pointermove', (e) => { if (!tire) return; etat.theta = angleDe(e); tout(); });
+  $('zone').addEventListener('pointerup', () => { tire = false; });
+
+  // ---------- Défis ----------
+  const hasard = (t) => t[Math.floor(Math.random() * t.length)];
+  const ANGLES = [30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330];
+  // lit « √3/2 », « -0,87 », « 5π/6 », « 5pi/6 », « 1/2 »
+  function lire(s) { // sans eval : [signe] [nombre] [√n] [π] [/ dénominateur]
+    const t = String(s || '').trim().toLowerCase().replace(/\s+/g, '').replace(/,/g, '.').replace(/−/g, '-').replace(/pi/g, 'π').replace(/racine\(?(\d+(?:\.\d+)?)\)?/g, '√$1').replace(/√\((\d+(?:\.\d+)?)\)/g, '√$1');
+    const m = /^([+-])?(\d+(?:\.\d+)?)?\*?(?:√(\d+(?:\.\d+)?))?(π)?(?:\/(\d+(?:\.\d+)?))?$/.exec(t);
+    if (!t || !m || (m[2] === undefined && m[3] === undefined && !m[4])) return null;
+    const v = (m[1] === '-' ? -1 : 1) * (m[2] !== undefined ? +m[2] : 1) * (m[3] !== undefined ? Math.sqrt(+m[3]) : 1) * (m[4] ? Math.PI : 1) / (m[5] !== undefined ? +m[5] : 1);
+    return Number.isFinite(v) ? v : null;
+  }
+  function nouveauDefi() {
+    const type = hasard(['placer', 'placer', 'lire', 'lire', 'convertir', 'signe']);
+    const deg = hasard(ANGLES), enRad = Math.random() < 0.5;
+    etat.placer = false;
+    $('retour').className = 'retour'; $('retour').innerHTML = '';
+    let consigne = '', zone = '';
+    if (type === 'placer') {
+      etat.theta = 0;
+      consigne = `Place le point <b>M</b> sur le cercle pour que θ = <span class="a">${enRad ? enPi(deg) + ' rad' : deg + '°'}</span>.`;
+      zone = '<p class="aide">Clique ou fais glisser sur le cercle, puis vérifie.</p>';
+    } else if (type === 'lire') {
+      etat.theta = deg; etat.placer = true;
+      const quoi = hasard(['cos', 'sin']);
+      consigne = `Le point M est placé à θ = <span class="a">${enRad ? enPi(deg) + ' rad' : deg + '°'}</span>. Quelle est la valeur de <span class="${quoi === 'cos' ? 'c' : 's'}">${quoi} θ</span> ?`;
+      zone = `<input type="text" id="rep" placeholder="ex. 0,5 ou √3/2 ou −0,71" autocomplete="off">`;
+      etat.defiQuoi = quoi;
+    } else if (type === 'convertir') {
+      etat.theta = deg; etat.placer = true;
+      consigne = enRad ? `Convertis <span class="a">${enPi(deg)} rad</span> en degrés.` : `Convertis <span class="a">${deg}°</span> en radians (écris par exemple 5π/6).`;
+      zone = `<input type="text" id="rep" placeholder="${enRad ? 'en degrés' : 'ex. 2π/3'}" autocomplete="off">`;
+    } else {
+      etat.theta = deg; etat.placer = true;
+      consigne = `Pour θ = <span class="a">${enRad ? enPi(deg) + ' rad' : deg + '°'}</span>, quels sont les signes de <span class="c">cos θ</span> et de <span class="s">sin θ</span> ?`;
+      zone = `<div class="ligne"><span class="c">cos θ</span> <button data-sc="+">positif</button><button data-sc="-">négatif</button><button data-sc="0">nul</button></div>
+        <div class="ligne"><span class="s">sin θ</span> <button data-ss="+">positif</button><button data-ss="-">négatif</button><button data-ss="0">nul</button></div>`;
+    }
+    etat.defi = { type, deg, enRad, sc: null, ss: null };
+    $('consigne').innerHTML = consigne; $('reponse-zone').innerHTML = zone;
+    $('reponse-zone').querySelectorAll('[data-sc]').forEach((b) => b.addEventListener('click', () => { etat.defi.sc = b.dataset.sc; $('reponse-zone').querySelectorAll('[data-sc]').forEach((x) => x.classList.toggle('actif', x === b)); }));
+    $('reponse-zone').querySelectorAll('[data-ss]').forEach((b) => b.addEventListener('click', () => { etat.defi.ss = b.dataset.ss; $('reponse-zone').querySelectorAll('[data-ss]').forEach((x) => x.classList.toggle('actif', x === b)); }));
+    $('rep')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') verifier(); });
+    tout(); $('rep')?.focus();
+  }
+  function verifier() {
+    const d = etat.defi; if (!d) return;
+    const r = (d.deg * Math.PI) / 180;
+    let ok = false, msg = '';
+    if (d.type === 'placer') {
+      if (!etat.placer) { $('retour').className = 'retour ko'; $('retour').innerHTML = 'Place d’abord le point M sur le cercle.'; return; }
+      const ecart = Math.abs(((etat.theta - d.deg + 540) % 360) - 180);
+      ok = ecart <= 4;
+      msg = ok ? `Bravo ! θ = ${d.deg}° = ${enPi(d.deg)} rad.` : `Pas tout à fait : tu as placé M à ${fmt(etat.theta, 0)}°. Rappel : π rad = 180°, donc ${enPi(d.deg)} rad = ${d.deg}°.`;
+    } else if (d.type === 'lire') {
+      const v = lire($('rep').value), attendu = etat.defiQuoi === 'cos' ? Math.cos(r) : Math.sin(r), e = exact(d.deg);
+      ok = v !== null && Math.abs(v - attendu) <= 0.03;
+      msg = ok ? `Bravo ! ${etat.defiQuoi} θ = ${e[etat.defiQuoi]} ≈ ${fmt(attendu, 2)}.` : `Regarde la projection de M sur l’axe ${etat.defiQuoi === 'cos' ? 'horizontal' : 'vertical'} (le segment ${etat.defiQuoi === 'cos' ? 'bleu' : 'rouge'}).`;
+    } else if (d.type === 'convertir') {
+      const v = lire($('rep').value);
+      ok = d.enRad ? v !== null && Math.abs(v - d.deg) <= 0.5 : v !== null && Math.abs(v - r) <= 0.01;
+      msg = ok ? `Bravo ! ${d.deg}° = ${enPi(d.deg)} rad.` : `Angle en rad = angle en degrés × π / 180. Ici : ${d.deg}° ↔ ${enPi(d.deg)} rad.`;
+    } else {
+      const s = (x) => (Math.abs(x) < 1e-9 ? '0' : x > 0 ? '+' : '-');
+      const okc = d.sc === s(Math.cos(r)), oks = d.ss === s(Math.sin(r));
+      ok = okc && oks;
+      msg = ok ? 'Bravo ! Les signes dépendent du quart de cercle où se trouve M.' : `${okc ? '✅' : '❌'} cos θ · ${oks ? '✅' : '❌'} sin θ — Regarde de quel côté de l’axe vertical (cos) et de l’axe horizontal (sin) se trouve M.`;
+    }
+    etat.score[1]++; if (ok) etat.score[0]++;
+    $('score').textContent = `· ${etat.score[0]} / ${etat.score[1]}`;
+    $('retour').className = 'retour ' + (ok ? 'ok' : 'ko'); $('retour').innerHTML = (ok ? '✅ ' : '❌ ') + msg;
+    if (d.type === 'placer' && !ok) { etat.theta = d.deg; tout(); }
+  }
+  function indice() {
+    const d = etat.defi; if (!d) return;
+    const t = { placer: `${d.enRad ? enPi(d.deg) + ' rad, c’est ' + d.deg + '°. ' : ''}Pars de I et tourne dans le sens inverse des aiguilles d’une montre ; un quart de tour = 90°.`,
+      lire: 'cos θ = abscisse de M (axe horizontal), sin θ = ordonnée de M (axe vertical). Les valeurs remarquables : 1/2 = 0,5 ; √2/2 ≈ 0,71 ; √3/2 ≈ 0,87.',
+      convertir: 'π rad = 180°. Pour passer des degrés aux radians, on multiplie par π puis on divise par 180.',
+      signe: '1er quart : cos > 0 et sin > 0 ; 2e : cos < 0, sin > 0 ; 3e : cos < 0, sin < 0 ; 4e : cos > 0, sin < 0.' }[d.type];
+    $('retour').className = 'retour ok'; $('retour').innerHTML = '💡 ' + t;
+  }
+
+  // ---------- Commandes ----------
+  ['o-remarquables', 'o-associes', 'o-radians'].forEach((id) => $(id).addEventListener('change', tout));
+  function mode(m) {
+    etat.mode = m;
+    $('m-decouvrir').classList.toggle('actif', m === 'decouvrir'); $('m-defis').classList.toggle('actif', m === 'defis');
+    $('panneau-decouvrir').hidden = m !== 'decouvrir'; $('panneau-defis').hidden = m !== 'defis';
+    if (m === 'defis') nouveauDefi(); else { etat.placer = true; tout(); }
+  }
+  $('m-decouvrir').addEventListener('click', () => mode('decouvrir'));
+  $('m-defis').addEventListener('click', () => mode('defis'));
+  $('verifier').addEventListener('click', verifier);
+  $('suivant').addEventListener('click', nouveauDefi);
+  $('indice').addEventListener('click', indice);
+  let anim = null;
+  $('tour').addEventListener('click', () => {
+    if (anim) { cancelAnimationFrame(anim); anim = null; $('tour').textContent = '▶ Faire un tour complet'; return; }
+    $('tour').textContent = '⏸ Arrêter'; const debut = etat.theta;
+    let avant = performance.now(), parcouru = 0;
+    const pas = (t) => { parcouru += (t - avant) * 0.06; avant = t; etat.theta = (debut + parcouru) % 360; tout();
+      if (parcouru < 360) anim = requestAnimationFrame(pas); else { etat.theta = debut; tout(); anim = null; $('tour').textContent = '▶ Faire un tour complet'; } };
+    anim = requestAnimationFrame(pas);
+  });
+  new ResizeObserver(tout).observe(document.body);
+  tout();
+})();
+</script>
+</body>
+</html>

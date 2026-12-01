@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Déphasage de deux tensions sinusoïdales</title>
+<style>
+  :root { --fond: #f3f5fb; --carte: #fff; --texte: #1b2233; --doux: #5d6679; --bord: #dfe3ee; --v1: #d4a106; --v2: #0891b2; --accent: #5865f2; --ok: #16a34a; --ko: #dc2626; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", Arial, sans-serif; background: var(--fond); color: var(--texte); font-size: 15px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--carte); border-bottom: 1px solid var(--bord); }
+  header h1 { font-size: 19px; margin: 0; flex: 1; min-width: 220px; }
+  .modes { display: flex; gap: 6px; }
+  button { font: inherit; border: 1px solid var(--bord); background: #fff; border-radius: 9px; padding: 6px 12px; cursor: pointer; color: var(--texte); }
+  button:hover { border-color: var(--accent); }
+  button.actif, button.principal { background: var(--accent); color: #fff; border-color: var(--accent); }
+  main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 12px; padding: 12px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 12px; }
+  .carte h2 { font-size: 15px; margin: 0 0 8px; color: var(--doux); text-transform: uppercase; letter-spacing: .04em; }
+  .ecran { position: relative; width: 100%; aspect-ratio: 10 / 8; background: #0b1220; border-radius: 10px; overflow: hidden; touch-action: none; }
+  .ecran canvas, .fresnel canvas { width: 100%; height: 100%; display: block; }
+  .fresnel { width: 100%; aspect-ratio: 1; max-width: 340px; margin: 0 auto; }
+  .reglages { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; margin-top: 10px; }
+  .reglages label { font-weight: 600; }
+  .reglages output { min-width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; }
+  select, input[type=text] { font: inherit; padding: 5px 8px; border: 1px solid var(--bord); border-radius: 8px; background: #fff; }
+  .ligne { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .legende { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 14px; }
+  .pastille { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .mesures { margin-top: 8px; font-variant-numeric: tabular-nums; background: #f7f8fc; border-radius: 10px; padding: 8px 10px; line-height: 1.7; }
+  .mesures b { color: var(--accent); }
+  .resultat { font-size: 16px; line-height: 1.7; }
+  .formule { background: #eef0fb; border-radius: 10px; padding: 8px 10px; margin: 8px 0; text-align: center; font-size: 17px; }
+  .champ { display: grid; grid-template-columns: 1fr 110px; gap: 6px; align-items: center; margin: 6px 0; }
+  .champ input { width: 100%; }
+  .retour { margin-top: 8px; padding: 8px 10px; border-radius: 10px; display: none; line-height: 1.5; }
+  .retour.ok { display: block; background: #f0fdf4; border: 1px solid #86efac; }
+  .retour.ko { display: block; background: #fef2f2; border: 1px solid #fca5a5; }
+  .aide { color: var(--doux); font-size: 13.5px; }
+  .score { font-weight: 700; color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 Déphasage de deux tensions sinusoïdales</h1>
+  <div class="modes"><button id="m-decouvrir" class="actif">🔍 Découvrir</button><button id="m-mesurer">📏 Mesurer</button></div>
+</header>
+<main>
+  <section class="carte">
+    <h2>Oscilloscope</h2>
+    <div class="ecran" id="ecran"><canvas id="osc"></canvas></div>
+    <div class="legende">
+      <span><span class="pastille" style="background: var(--v1)"></span>Voie 1 : u₁ (référence)</span>
+      <span><span class="pastille" style="background: var(--v2)"></span>Voie 2 : u₂</span>
+      <span><span class="pastille" style="background: #f472b6"></span>Curseurs A et B (fais-les glisser)</span>
+    </div>
+    <div class="reglages">
+      <label for="base">Base de temps</label>
+      <select id="base"><option value="0.5">0,5 ms/div</option><option value="1">1 ms/div</option><option value="2" selected>2 ms/div</option><option value="5">5 ms/div</option></select><span></span>
+      <label for="sens">Sensibilité</label>
+      <select id="sens"><option value="1">1 V/div</option><option value="2" selected>2 V/div</option><option value="5">5 V/div</option></select><span></span>
+    </div>
+    <div class="mesures" id="mesures"></div>
+  </section>
+
+  <section>
+    <div class="carte" id="carte-fresnel">
+      <h2>Vecteurs de Fresnel</h2>
+      <div class="fresnel"><canvas id="fres"></canvas></div>
+      <div class="ligne"><button id="tourner">▶ Faire tourner</button><span class="aide">Le déphasage est l’angle entre les deux vecteurs. Ils tournent ensemble : l’angle ne change pas.</span></div>
+    </div>
+
+    <div class="carte" id="panneau-decouvrir" style="margin-top: 12px;">
+      <h2>Réglages</h2>
+      <div class="reglages">
+        <label for="phi">Déphasage φ</label><input type="range" id="phi" min="-180" max="180" step="5" value="60"><output id="phi-v"></output>
+        <label for="freq">Fréquence f</label><input type="range" id="freq" min="25" max="250" step="25" value="50"><output id="freq-v"></output>
+        <label for="u1">U₁max</label><input type="range" id="u1" min="1" max="8" step="0.5" value="5"><output id="u1-v"></output>
+        <label for="u2">U₂max</label><input type="range" id="u2" min="1" max="8" step="0.5" value="3"><output id="u2-v"></output>
+      </div>
+      <div class="ligne">
+        <button data-phi="0">En phase (0°)</button><button data-phi="90">Quadrature avance (+90°)</button><button data-phi="-90">Quadrature retard (−90°)</button><button data-phi="180">Opposition (180°)</button>
+      </div>
+      <div class="formule">φ = 360 × Δt / T &nbsp;(en degrés) &nbsp;&nbsp;·&nbsp;&nbsp; φ = 2π × Δt / T &nbsp;(en radians)</div>
+      <div class="resultat" id="resultat"></div>
+    </div>
+
+    <div class="carte" id="panneau-mesurer" style="margin-top: 12px;" hidden>
+      <h2>À toi de mesurer <span class="score" id="score"></span></h2>
+      <p class="aide" style="margin-top: 0;">Le déphasage est caché. Utilise les <b>curseurs A et B</b> sur l’écran : mesure la période T, puis le décalage Δt entre deux maximums des deux courbes.</p>
+      <div class="champ"><label for="r-T">Période T (ms)</label><input id="r-T" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div class="champ"><label for="r-dt">Décalage Δt (ms)</label><input id="r-dt" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div class="champ"><label for="r-phi">Déphasage |φ| (°)</label><input id="r-phi" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div class="champ"><label for="r-sens">u₂ par rapport à u₁</label><select id="r-sens"><option value="">— choisir —</option><option value="avance">en avance</option><option value="retard">en retard</option><option value="phase">en phase</option><option value="opposition">en opposition</option></select></div>
+      <div class="ligne"><button class="principal" id="verifier">✔ Vérifier</button><button id="nouveau">🎲 Nouveau signal</button><button id="solution">💡 Voir la solution</button></div>
+      <div class="retour" id="retour"></div>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const fmt = (x, d = 2) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('fr-FR');
+  const DIV_X = 10, DIV_Y = 8;
+  const etat = { mode: 'decouvrir', phi: 60, f: 50, U1: 5, U2: 3, base: 2, sens: 2, curseurs: [0.3, 0.6], tourne: false, angle: 0, cache: null, score: [0, 0] };
+
+  // ---------- Canvas net, quelle que soit la taille ----------
+  function preparer(canvas) {
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr));
+    const cx = canvas.getContext('2d'); cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { cx, w: r.width, h: r.height };
+  }
+
+  // ---------- Oscilloscope ----------
+  function dessinerOscillo() {
+    const { cx, w, h } = preparer($('osc'));
+    const dx = w / DIV_X, dy = h / DIV_Y;
+    cx.fillStyle = '#0b1220'; cx.fillRect(0, 0, w, h);
+    cx.strokeStyle = 'rgba(148,163,184,.25)'; cx.lineWidth = 1;
+    for (let i = 1; i < DIV_X; i++) { cx.beginPath(); cx.moveTo(i * dx, 0); cx.lineTo(i * dx, h); cx.stroke(); }
+    for (let j = 1; j < DIV_Y; j++) { cx.beginPath(); cx.moveTo(0, j * dy); cx.lineTo(w, j * dy); cx.stroke(); }
+    cx.strokeStyle = 'rgba(148,163,184,.6)'; // axes centraux gradués
+    cx.beginPath(); cx.moveTo(0, h / 2); cx.lineTo(w, h / 2); cx.moveTo(w / 2, 0); cx.lineTo(w / 2, h); cx.stroke();
+    for (let i = 0; i <= DIV_X * 5; i++) { const x = (i * dx) / 5; cx.beginPath(); cx.moveTo(x, h / 2 - 3); cx.lineTo(x, h / 2 + 3); cx.stroke(); }
+    for (let j = 0; j <= DIV_Y * 5; j++) { const y = (j * dy) / 5; cx.beginPath(); cx.moveTo(w / 2 - 3, y); cx.lineTo(w / 2 + 3, y); cx.stroke(); }
+    const duree = etat.base * DIV_X; // ms sur l'écran
+    const phiRad = (etat.phi * Math.PI) / 180, w0 = 2 * Math.PI * etat.f / 1000; // rad/ms
+    const courbe = (U, dephasage, couleur) => {
+      cx.strokeStyle = couleur; cx.lineWidth = 2.4; cx.beginPath();
+      for (let px = 0; px <= w; px += 1) {
+        const t = (px / w) * duree, u = U * Math.sin(w0 * t + dephasage);
+        const y = h / 2 - (u / etat.sens) * dy;
+        if (px === 0) cx.moveTo(px, y); else cx.lineTo(px, y);
+      }
+      cx.stroke();
+    };
+    courbe(etat.U1, 0, getComputedStyle(document.body).getPropertyValue('--v1'));
+    courbe(etat.U2, phiRad, getComputedStyle(document.body).getPropertyValue('--v2'));
+    // point « instant » quand les vecteurs tournent
+    if (etat.tourne) {
+      const t = ((etat.angle / w0) % duree + duree) % duree, x = (t / duree) * w;
+      cx.strokeStyle = 'rgba(255,255,255,.35)'; cx.setLineDash([4, 4]); cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, h); cx.stroke(); cx.setLineDash([]);
+    }
+    // curseurs A et B
+    etat.curseurs.forEach((c, k) => {
+      const x = c * w;
+      cx.strokeStyle = '#f472b6'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, h); cx.stroke();
+      cx.fillStyle = '#f472b6'; cx.font = 'bold 14px system-ui'; cx.fillText(k ? 'B' : 'A', x + 5, 18);
+    });
+    cx.fillStyle = 'rgba(226,232,240,.85)'; cx.font = '12px system-ui';
+    cx.fillText(`${fmt(etat.base, 1)} ms/div · ${etat.sens} V/div`, 8, h - 8);
+    afficherMesures();
+  }
+  function afficherMesures() {
+    const duree = etat.base * DIV_X;
+    const tA = etat.curseurs[0] * duree, tB = etat.curseurs[1] * duree;
+    $('mesures').innerHTML = `Curseur A : <b>${fmt(tA)} ms</b> &nbsp;·&nbsp; Curseur B : <b>${fmt(tB)} ms</b> &nbsp;·&nbsp; écart B − A : <b>${fmt(tB - tA)} ms</b>`
+      + `<br><span class="aide">1 division = ${fmt(etat.base, 1)} ms horizontalement, ${etat.sens} V verticalement. Astuce : place A puis B sur deux maximums.</span>`;
+  }
+
+  // ---------- Fresnel ----------
+  function dessinerFresnel() {
+    const { cx, w, h } = preparer($('fres'));
+    const c = { x: w / 2, y: h / 2 }, R = Math.min(w, h) * 0.42, umax = Math.max(etat.U1, etat.U2, 1);
+    cx.clearRect(0, 0, w, h);
+    cx.strokeStyle = '#cbd5e1'; cx.lineWidth = 1;
+    cx.beginPath(); cx.arc(c.x, c.y, R, 0, 2 * Math.PI); cx.stroke();
+    cx.beginPath(); cx.moveTo(c.x - R - 8, c.y); cx.lineTo(c.x + R + 8, c.y); cx.moveTo(c.x, c.y - R - 8); cx.lineTo(c.x, c.y + R + 8); cx.stroke();
+    const a1 = etat.tourne ? etat.angle : 0, phiRad = (etat.phi * Math.PI) / 180, a2 = a1 + phiRad;
+    const fleche = (U, a, couleur, nom) => {
+      const L = (U / umax) * R, x = c.x + L * Math.cos(a), y = c.y - L * Math.sin(a);
+      cx.strokeStyle = couleur; cx.fillStyle = couleur; cx.lineWidth = 3;
+      cx.beginPath(); cx.moveTo(c.x, c.y); cx.lineTo(x, y); cx.stroke();
+      const t = 11, b = 0.45; cx.beginPath(); cx.moveTo(x, y);
+      cx.lineTo(x - t * Math.cos(a - b), y + t * Math.sin(a - b)); cx.lineTo(x - t * Math.cos(a + b), y + t * Math.sin(a + b)); cx.closePath(); cx.fill();
+      cx.font = 'bold 14px system-ui'; cx.fillText(nom, x + 8 * Math.cos(a) - 6, y - 8 * Math.sin(a) + 4);
+    };
+    // arc du déphasage
+    if (Math.abs(etat.phi) > 0.5) {
+      cx.strokeStyle = '#7c3aed'; cx.lineWidth = 2; cx.beginPath();
+      cx.arc(c.x, c.y, R * 0.28, -a1, -a2, phiRad > 0); cx.stroke();
+      const am = (a1 + a2) / 2; cx.fillStyle = '#7c3aed'; cx.font = 'bold 15px system-ui';
+      const montre = etat.mode === 'decouvrir';
+      cx.fillText(montre ? `φ = ${fmt(etat.phi, 0)}°` : 'φ = ?', c.x + R * 0.36 * Math.cos(am) - 16, c.y - R * 0.36 * Math.sin(am) + 5);
+    }
+    const st = getComputedStyle(document.body);
+    fleche(etat.U1, a1, st.getPropertyValue('--v1'), 'U₁');
+    fleche(etat.U2, a2, st.getPropertyValue('--v2'), 'U₂');
+  }
+
+  // ---------- Textes du mode Découvrir ----------
+  function qualificatif(phi) {
+    const p = Math.round(phi);
+    if (p === 0) return 'u₂ est <b>en phase</b> avec u₁ : les maximums arrivent en même temps.';
+    if (Math.abs(p) === 180) return 'u₂ est <b>en opposition de phase</b> avec u₁ : quand l’une est maximale, l’autre est minimale.';
+    const q = Math.abs(p) === 90 ? ' (on dit aussi <b>en quadrature</b>)' : '';
+    return p > 0 ? `u₂ est <b>en avance</b> de ${Math.abs(p)}° sur u₁${q} : son maximum arrive <b>avant</b> celui de u₁.`
+      : `u₂ est <b>en retard</b> de ${Math.abs(p)}° sur u₁${q} : son maximum arrive <b>après</b> celui de u₁.`;
+  }
+  function afficherResultat() {
+    const T = 1000 / etat.f, dt = (Math.abs(etat.phi) / 360) * T;
+    $('phi-v').textContent = `${etat.phi > 0 ? '+' : ''}${etat.phi}°`;
+    $('freq-v').textContent = `${etat.f} Hz`;
+    $('u1-v').textContent = `${fmt(etat.U1, 1)} V`; $('u2-v').textContent = `${fmt(etat.U2, 1)} V`;
+    $('resultat').innerHTML = `Période : T = 1 / f = <b>${fmt(T)} ms</b><br>Décalage entre les maximums : Δt = <b>${fmt(dt)} ms</b><br>`
+      + `Déphasage : |φ| = 360 × ${fmt(dt)} / ${fmt(T)} = <b>${Math.abs(etat.phi)}°</b> = <b>${fmt((Math.abs(etat.phi) * Math.PI) / 180, 3)} rad</b><br>${qualificatif(etat.phi)}`;
+  }
+
+  // ---------- Mode Mesurer ----------
+  const hasard = (t) => t[Math.floor(Math.random() * t.length)];
+  function nouveauSignal() {
+    const f = hasard([50, 50, 100, 125, 200]);
+    const phi = hasard([-150, -135, -120, -90, -60, -45, -30, 30, 45, 60, 90, 120, 135, 150, 180]);
+    Object.assign(etat, { f, phi, U1: hasard([4, 5, 6]), U2: hasard([2, 3, 4, 5]) });
+    etat.base = f >= 200 ? 0.5 : f >= 100 ? 1 : 2; $('base').value = String(etat.base);
+    etat.curseurs = [0.2, 0.5];
+    ['r-T', 'r-dt', 'r-phi'].forEach((id) => { $(id).value = ''; }); $('r-sens').value = '';
+    $('retour').className = 'retour'; $('retour').innerHTML = '';
+    tout();
+  }
+  const nombre = (s) => { const x = parseFloat(String(s).replace(',', '.').replace(/[^0-9.\-]/g, '')); return Number.isFinite(x) ? x : null; };
+  function verifier() {
+    const T = 1000 / etat.f, dt = (Math.abs(etat.phi) / 360) * T, phi = Math.abs(etat.phi);
+    const sensAttendu = phi === 180 ? 'opposition' : etat.phi > 0 ? 'avance' : 'retard';
+    const rT = nombre($('r-T').value), rdt = nombre($('r-dt').value), rphi = nombre($('r-phi').value), rs = $('r-sens').value;
+    const okT = rT !== null && Math.abs(rT - T) <= Math.max(0.05 * T, 0.2);
+    const okdt = rdt !== null && Math.abs(rdt - dt) <= Math.max(0.06 * T, 0.2);
+    const okphi = rphi !== null && Math.abs(rphi - phi) <= 12;
+    const okSens = rs === sensAttendu || (phi === 180 && rs === 'opposition');
+    const l = (ok, txt) => `${ok ? '✅' : '❌'} ${txt}`;
+    const tout = okT && okdt && okphi && okSens;
+    etat.score[1]++; if (tout) etat.score[0]++;
+    $('score').textContent = `· ${etat.score[0]} / ${etat.score[1]}`;
+    $('retour').className = 'retour ' + (tout ? 'ok' : 'ko');
+    $('retour').innerHTML = [
+      l(okT, okT ? 'Période correcte.' : 'Période : compte le nombre de divisions pour un motif complet, puis multiplie par la base de temps.'),
+      l(okdt, okdt ? 'Décalage correct.' : 'Décalage : mesure l’écart entre un maximum de u₁ et le maximum de u₂ le plus proche.'),
+      l(okphi, okphi ? 'Déphasage correct.' : 'Déphasage : |φ| = 360 × Δt / T.'),
+      l(okSens, okSens ? 'Sens correct.' : 'Sens : regarde quelle courbe atteint son maximum en premier (de gauche à droite).'),
+    ].join('<br>') + (tout ? '<br><b>Bravo ! 🎉</b> Clique sur « Nouveau signal ».' : '');
+  }
+  function solution() {
+    const T = 1000 / etat.f, dt = (Math.abs(etat.phi) / 360) * T;
+    $('retour').className = 'retour ok';
+    $('retour').innerHTML = `💡 T = ${fmt(T)} ms ; Δt = ${fmt(dt)} ms ; |φ| = 360 × ${fmt(dt)} / ${fmt(T)} = ${Math.abs(etat.phi)}°.<br>${qualificatif(etat.phi)}`;
+  }
+
+  // ---------- Curseurs à la souris / au doigt ----------
+  let tire = null;
+  const posX = (e) => { const r = $('ecran').getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  $('ecran').addEventListener('pointerdown', (e) => {
+    const x = posX(e); tire = Math.abs(x - etat.curseurs[0]) <= Math.abs(x - etat.curseurs[1]) ? 0 : 1;
+    etat.curseurs[tire] = x; $('ecran').setPointerCapture(e.pointerId); dessinerOscillo();
+  });
+  $('ecran').addEventListener('pointermove', (e) => { if (tire === null) return; etat.curseurs[tire] = posX(e); dessinerOscillo(); });
+  $('ecran').addEventListener('pointerup', () => { tire = null; });
+
+  // ---------- Commandes ----------
+  const tout = () => { if (etat.mode === 'decouvrir') afficherResultat(); dessinerOscillo(); dessinerFresnel(); };
+  const lier = (id, cle, conv = Number) => $(id).addEventListener('input', (e) => { etat[cle] = conv(e.target.value); tout(); });
+  lier('phi', 'phi'); lier('freq', 'f'); lier('u1', 'U1'); lier('u2', 'U2');
+  $('base').addEventListener('change', (e) => { etat.base = Number(e.target.value); tout(); });
+  $('sens').addEventListener('change', (e) => { etat.sens = Number(e.target.value); tout(); });
+  document.querySelectorAll('[data-phi]').forEach((b) => b.addEventListener('click', () => { etat.phi = Number(b.dataset.phi); $('phi').value = etat.phi; tout(); }));
+  function mode(m) {
+    etat.mode = m;
+    $('m-decouvrir').classList.toggle('actif', m === 'decouvrir'); $('m-mesurer').classList.toggle('actif', m === 'mesurer');
+    $('panneau-decouvrir').hidden = m !== 'decouvrir'; $('panneau-mesurer').hidden = m !== 'mesurer'; $('carte-fresnel').hidden = m === 'mesurer'; // en mesure, les vecteurs donneraient la réponse
+    if (m === 'mesurer') nouveauSignal();
+    else { Object.assign(etat, { phi: Number($('phi').value), f: Number($('freq').value), U1: Number($('u1').value), U2: Number($('u2').value) }); tout(); }
+  }
+  $('m-decouvrir').addEventListener('click', () => mode('decouvrir'));
+  $('m-mesurer').addEventListener('click', () => mode('mesurer'));
+  $('verifier').addEventListener('click', verifier);
+  $('nouveau').addEventListener('click', nouveauSignal);
+  $('solution').addEventListener('click', solution);
+  let anim = null, avant = 0;
+  $('tourner').addEventListener('click', () => {
+    etat.tourne = !etat.tourne; $('tourner').textContent = etat.tourne ? '⏸ Arrêter' : '▶ Faire tourner';
+    if (etat.tourne) { avant = performance.now(); const pas = (t) => { etat.angle += ((t - avant) / 1000) * 1.2; avant = t; dessinerFresnel(); dessinerOscillo(); anim = requestAnimationFrame(pas); }; anim = requestAnimationFrame(pas); }
+    else { cancelAnimationFrame(anim); etat.angle = 0; tout(); }
+  });
+  new ResizeObserver(() => { dessinerOscillo(); dessinerFresnel(); }).observe(document.body);
+  tout();
+})();
+</script>
+</body>
+</html>

@@ -43,9 +43,14 @@ function signerFichier(fichier, description) {
   if (description) args.push('/d', description);
   args.push(fichier);
   let derniere = null;
-  for (let essai = 1; essai <= 3; essai++) { // le serveur d'horodatage peut être lent : on réessaie
-    try { execFileSync(signtool, args, { stdio: 'pipe' }); console.log(`  • signé : ${path.basename(fichier)}`); return true; }
-    catch (e) { derniere = e; console.warn(`  ⚠ signature, essai ${essai} : ${String((e.stderr || e.message || '')).trim().split('\n').pop()}`); }
+  for (let essai = 1; essai <= 4; essai++) { // horodatage lent, ou fichier encore ouvert par OneDrive / l'antivirus : on réessaie
+    if (essai > 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000 * (essai - 1));
+    try { execFileSync(signtool, args, { stdio: 'pipe', timeout: 120000 }); console.log(`  • signé : ${path.basename(fichier)}`); return true; }
+    catch (e) {
+      // plus de 2 minutes : SimplySign attend une connexion (session expirée) → on arrête au lieu d'attendre indéfiniment
+      if (e.code === 'ETIMEDOUT' || e.signal === 'SIGTERM') throw new Error('SimplySign ne répond pas (session expirée ?) : reconnecte SimplySign Desktop avec le code de ton téléphone, puis relance la construction.');
+      derniere = e; console.warn(`  ⚠ signature, essai ${essai} : ${String((e.stderr || e.message || '')).trim().split('\n').pop()}`);
+    }
   }
   throw new Error(`Signature impossible de ${path.basename(fichier)} : ${String((derniere.stderr || derniere.message || '')).trim()}`);
 }

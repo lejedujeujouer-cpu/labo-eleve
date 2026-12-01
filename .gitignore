@@ -33,4 +33,4 @@ desktop.ini
 *.log
 
 # Journal de construction
-build.txt
+build*.txt

@@ -20,7 +20,8 @@ function analyserLien(lien) {
 }
 
 // trousseau (chiffrement.js) : les fichiers personnels des élèves partent chiffrés et ne sont déchiffrés que sur les PC autorisés
-function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null }) {
+// envoyer : la fonction réseau (dans l'application : net.fetch d'Électron, qui suit le proxy et les certificats de Windows comme le navigateur)
+function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, envoyer: reseau = (u, o) => fetch(u, o) }) {
   let conf = null; // { base, jeton, lien, mdp }
   let minuterie = null, attente = null, enCours = null, relancer = false, surveillant = null;
   const etat = { derniere: null, erreur: null, envoyes: 0, recus: 0, horsLigne: false, attente: 0, chiffres: 0 };
@@ -36,8 +37,19 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null }) {
   const entetes = (plus = {}) => ({ Authorization: 'Basic ' + Buffer.from(`${conf.jeton}:${conf.mdp || ''}`).toString('base64'), 'X-Requested-With': 'XMLHttpRequest', ...plus });
   async function requete(methode, rel, { corps, entetes: e = {}, delai = 30000 } = {}) {
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), delai);
-    try { return await fetch(urlDe(rel), { method: methode, headers: entetes(e), body: corps, signal: ctrl.signal }); }
+    try { return await reseau(urlDe(rel), { method: methode, headers: entetes(e), body: corps, signal: ctrl.signal }); }
+    catch (err) { throw messageReseau(err); }
     finally { clearTimeout(t); }
+  }
+  // erreur réseau brute (« fetch failed », « net::ERR_… ») → message compréhensible
+  function messageReseau(err) {
+    if (err && (err.http || err.name === 'AbortError')) return err;
+    const detail = String((err && err.cause && (err.cause.code || err.cause.message)) || (err && err.message) || '');
+    const m = /CERT|certificate|SSL|TLS|ERR_CERT|UNABLE_TO_VERIFY|SELF_SIGNED/i.test(detail) ? 'Connexion sécurisée refusée (antivirus ou filtrage qui inspecte les connexions ?)'
+      : /PROXY|ERR_TUNNEL/i.test(detail) ? 'Le proxy de ce PC bloque Nuage'
+      : /ENOTFOUND|EAI_AGAIN|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|NETWORK_CHANGED|ADDRESS_UNREACHABLE/i.test(detail) ? 'Pas d’accès à Internet'
+      : 'Impossible de joindre Nuage depuis ce PC (réseau, proxy ou antivirus)';
+    return Object.assign(new Error(`${m}. Détail : ${detail || 'inconnu'}`), { reseau: true });
   }
   const PROPS = '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:getlastmodified/><d:getcontentlength/><d:resourcetype/></d:prop></d:propfind>';
   async function lister(profondeur) {
@@ -196,7 +208,7 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null }) {
       try { await cycle(); }
       catch (e) {
         etat.erreur = e.name === 'AbortError' ? 'Nuage ne répond pas (réseau lent ?).' : e.message;
-        etat.horsLigne = /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|ne répond pas/i.test(etat.erreur + (e.cause ? e.cause.code : ''));
+        etat.horsLigne = !!e.reseau || /ne répond pas/i.test(etat.erreur);
         journal(`nuage : ${etat.erreur}`);
       } finally {
         enCours = null;

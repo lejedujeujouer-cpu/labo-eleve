@@ -130,7 +130,9 @@ const obtenirTrousseau = () => trousseau || (trousseau = creerTrousseau({
   dossierDonnees: () => app.getPath('userData'), nomFichierSur,
   protection: safeStorage.isEncryptionAvailable() ? { chiffrer: (t) => safeStorage.encryptString(t).toString('base64'), dechiffrer: (t) => safeStorage.decryptString(Buffer.from(t, 'base64')) } : null,
 }));
-const obtenirNuage = () => nuage || (nuage = creerNuage({ dossierDonnees: () => app.getPath('userData'), journal: (m) => console.log(m), trousseau: obtenirTrousseau() }));
+// net.fetch : le moteur réseau de Chrome (proxy, certificats et antivirus de Windows pris en compte, comme dans le navigateur)
+const reseauNuage = (u, o) => net.fetch(u, { ...o, bypassCustomProtocolHandlers: true });
+const obtenirNuage = () => nuage || (nuage = creerNuage({ dossierDonnees: () => app.getPath('userData'), journal: (m) => console.log(m), trousseau: obtenirTrousseau(), envoyer: reseauNuage }));
 // Autres liens Nuage (élève : un lien par enseignant) : un moteur de synchronisation et une copie locale par lien
 const nuagesSupp = new Map(); // jeton → moteur
 const miroirDeLien = (lien) => { const a = analyserLien(lien); return a ? path.join(app.getPath('userData'), 'nuage', a.jeton) : null; };
@@ -142,7 +144,7 @@ function demarrerNuagesSupp() {
   for (const [j, m] of nuagesSupp) if (!voulus.has(j)) { m.arreter(); nuagesSupp.delete(j); }
   for (const [j, x] of voulus) {
     if (nuagesSupp.has(j)) continue;
-    const m = creerNuage({ dossierDonnees: () => app.getPath('userData'), journal: (t) => console.log(t), trousseau: obtenirTrousseau() });
+    const m = creerNuage({ dossierDonnees: () => app.getPath('userData'), journal: (t) => console.log(t), trousseau: obtenirTrousseau(), envoyer: reseauNuage });
     m.surChangement((e) => { if (fenetre && !fenetre.isDestroyed()) fenetre.webContents.send('nuage:etat', { ...obtenirNuage().infos(), supp: [...nuagesSupp.values()].map((y) => y.infos()) }); });
     nuagesSupp.set(j, m); m.demarrer(x);
   }
@@ -311,7 +313,33 @@ function verifierDossierMaj() {
 // et version.sig (signature). L'application ne propose que des mises à jour signées, plus récentes que la sienne.
 const DOSSIER_MAJ_APPLI = 'Mise à jour de l\'application';
 const VERSION_APPLI = String(require('./package.json').version || '0.0.0'); // version de Labo Élève / Labo Prof (pas celle d'Electron)
+// Mises à jour par un lien Nuage en lecture seule (dossier « mises à jour » de l'enseignant) : le lien est dans
+// mise-a-jour.json (livré avec l'application) ou dans la configuration (lienMaj). Mêmes règles : version.json signé,
+// installeur vérifié par son empreinte SHA-256 après téléchargement.
+let majDistante = null; // { nouvelle, notes, lien, fichierDistant, sha256 }
+function lienMaj() {
+  const c = lireConfigBrute(); if (c.lienMaj && analyserLien(c.lienMaj)) return c.lienMaj;
+  try { const l = JSON.parse(fs.readFileSync(path.join(__dirname, 'mise-a-jour.json'), 'utf8')).lien; return l && analyserLien(l) ? l : null; } catch { return null; }
+}
+const fichierDuLien = (lien, nom) => { const a = analyserLien(lien); return { url: `${a.base}/public.php/webdav/${encodeURIComponent(nom)}`, headers: { Authorization: 'Basic ' + Buffer.from(a.jeton + ':').toString('base64') } }; };
+async function verifierMajDistante() {
+  const lien = MODE_TEST ? null : lienMaj(); if (!lien) return null;
+  const lire = async (nom) => { const d = fichierDuLien(lien, nom); const r = await net.fetch(d.url, { headers: d.headers, bypassCustomProtocolHandlers: true }); if (r.status !== 200) throw new Error(String(r.status)); return r.text(); };
+  try {
+    const texte = await lire('version.json'), sig = await lire('version.sig');
+    if (!verifier(CLE_PUBLIQUE, texte, sig)) { majDistante = null; return null; } // pas signé par le développeur : ignoré
+    const info = JSON.parse(texte), fiche = info && info[EDITION];
+    if (!fiche || typeof info.version !== 'string' || !/^[\w .-]+\.exe$/i.test(fiche.fichier || '') || !/^[0-9a-f]{64}$/.test(fiche.sha256 || '') || comparerVersions(info.version, VERSION_APPLI) <= 0) { majDistante = null; return null; }
+    majDistante = { nouvelle: info.version, notes: texteCourt(info.notes, 400), lien, fichierDistant: fiche.fichier, sha256: fiche.sha256 };
+  } catch { /* hors ligne : on garde le dernier résultat */ }
+  return majDistante;
+}
 function majApplication() {
+  const l = majApplicationLocale();
+  if (majDistante && (!l.disponible || comparerVersions(majDistante.nouvelle, l.nouvelle) > 0)) return { disponible: true, version: VERSION_APPLI, nouvelle: majDistante.nouvelle, notes: majDistante.notes, distante: true, sha256: majDistante.sha256 };
+  return l;
+}
+function majApplicationLocale() {
   if (MODE_TEST) return { disponible: false, version: VERSION_APPLI, probleme: 'Version de test : pas de mise à jour automatique.' };
   const { dossierMaj } = lireConfig();
   if (!dossierMaj) return { disponible: false, version: VERSION_APPLI };
@@ -333,7 +361,12 @@ async function installerMajApplication() {
   if (classe.estActif() || classe.focusActif()) return { ok: false, message: 'Impossible pendant la séance (mode classe ou focus) : réessaie après.' };
   // Copie locale, puis vérification de l'empreinte sur la copie (le fichier partagé pourrait changer entre-temps)
   const copie = path.join(os.tmpdir(), `labo-maj-${EDITION}-${maj.nouvelle.replace(/[^\w.-]/g, '')}.exe`);
-  await fs.promises.copyFile(maj.fichier, copie);
+  if (maj.distante) { // téléchargée depuis le lien des mises à jour
+    const d = fichierDuLien(majDistante.lien, majDistante.fichierDistant);
+    let r; try { r = await net.fetch(d.url, { headers: d.headers, bypassCustomProtocolHandlers: true }); } catch (e) { return { ok: false, message: 'Téléchargement impossible : vérifie la connexion Internet. (' + e.message + ')' }; }
+    if (r.status !== 200) return { ok: false, message: `Téléchargement impossible (Nuage a répondu ${r.status}).` };
+    await fs.promises.writeFile(copie, Buffer.from(await r.arrayBuffer()));
+  } else await fs.promises.copyFile(maj.fichier, copie);
   if (empreinteFichier(copie) !== maj.sha256) { fs.rmSync(copie, { force: true }); return { ok: false, message: 'Le fichier de mise à jour est abîmé ou a été modifié : installation refusée.' }; }
   // Installation silencieuse ; Windows demande l'autorisation (fenêtre « Oui / Non »), puis l'application redémarre.
   const r = await new Promise((resoudre) => {
@@ -1095,7 +1128,7 @@ function enregistrerIPC() {
 
   ipcMain.handle('config:lire', () => lireConfig());
   // Mise à jour de l'application
-  ipcMain.handle('appli:maj-etat', () => { const { fichier, sha256, ...m } = majApplication(); return m; });
+  ipcMain.handle('appli:maj-etat', async () => { await verifierMajDistante(); const { fichier, sha256, ...m } = majApplication(); return m; });
   ipcMain.handle('appli:maj-installer', async () => { try { return await installerMajApplication(); } catch (e) { return { ok: false, message: e.message }; } });
 
   // Ressources des labos
@@ -1531,7 +1564,7 @@ function creerFenetre() {
     const utiles = rapports.filter((r) => r.statut !== 'deja-a-jour' && r.statut !== 'annule');
     if (utiles.length) notifierChangement({ resultats: utiles });
     // Nouvelle version de l'application dans le dossier partagé ? (au démarrage, puis toutes les 30 minutes)
-    const signalerMaj = () => { const { fichier, sha256, ...m } = majApplication(); if (m.disponible && fenetre && !fenetre.isDestroyed()) fenetre.webContents.send('appli:maj', m); };
+    const signalerMaj = async () => { await verifierMajDistante(); const { fichier, sha256, ...m } = majApplication(); if (m.disponible && fenetre && !fenetre.isDestroyed()) fenetre.webContents.send('appli:maj', m); };
     signalerMaj();
     setInterval(signalerMaj, 30 * 60 * 1000);
   });

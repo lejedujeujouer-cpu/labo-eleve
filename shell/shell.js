@@ -545,7 +545,7 @@ api.surChangement(apresInstallation);
 async function installerNouvelleVersion() {
   const boutons = document.querySelectorAll('[data-maj-installer], #btn-maj-appli');
   boutons.forEach((b) => { b.disabled = true; });
-  toast('Mise à jour', 'Clique sur « Oui » dans la fenêtre de Windows. L\'application va redémarrer.', 'info');
+  toast('Mise à jour', 'Téléchargement de la nouvelle version (une minute environ), puis clique sur « Oui » quand Windows le demande. L\'application va redémarrer.', 'info');
   const r = await api.appli.majInstaller();
   if (!r.ok) { toast('Mise à jour non installée', r.message, 'erreur'); boutons.forEach((b) => { b.disabled = false; }); }
 }
