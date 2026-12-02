@@ -341,8 +341,8 @@ async function verifierMajDistante() {
   try {
     const texte = await lire('version.json'), sig = await lire('version.sig');
     if (!verifier(CLE_PUBLIQUE, texte, sig)) { majDistante = null; return null; } // pas signé par le développeur : ignoré
-    const info = JSON.parse(texte), fiche = info && info[EDITION];
-    if (!fiche || typeof info.version !== 'string' || !/^[\w .-]+\.exe$/i.test(fiche.fichier || '') || !/^[0-9a-f]{64}$/.test(fiche.sha256 || '') || comparerVersions(info.version, VERSION_APPLI) <= 0) { majDistante = null; return null; }
+    const info = JSON.parse(texte), fiche = info && info[EDITION + (process.platform === 'darwin' ? '-mac' : '')];
+    if (!fiche || typeof info.version !== 'string' || !/^[\w .-]+\.(exe|dmg)$/i.test(fiche.fichier || '') || !/^[0-9a-f]{64}$/.test(fiche.sha256 || '') || comparerVersions(info.version, VERSION_APPLI) <= 0) { majDistante = null; return null; }
     majDistante = { nouvelle: info.version, notes: texteCourt(info.notes, 400), lien, fichierDistant: fiche.fichier, sha256: fiche.sha256 };
   } catch { /* hors ligne : on garde le dernier résultat */ }
   return majDistante;
@@ -373,7 +373,7 @@ async function installerMajApplication() {
   if (classe.examenActif()) return { ok: false, message: 'Impossible pendant un examen.' };
   if (classe.estActif() || classe.focusActif()) return { ok: false, message: 'Impossible pendant la séance (mode classe ou focus) : réessaie après.' };
   // Copie locale, puis vérification de l'empreinte sur la copie (le fichier partagé pourrait changer entre-temps)
-  const copie = path.join(os.tmpdir(), `labo-maj-${EDITION}-${maj.nouvelle.replace(/[^\w.-]/g, '')}.exe`);
+  const copie = path.join(os.tmpdir(), `labo-maj-${EDITION}-${maj.nouvelle.replace(/[^\w.-]/g, '')}.${process.platform === 'darwin' ? 'dmg' : 'exe'}`);
   if (maj.distante) { // téléchargée depuis le lien des mises à jour
     const d = fichierDuLien(majDistante.lien, majDistante.fichierDistant);
     let r; try { r = await net.fetch(d.url, { headers: d.headers, bypassCustomProtocolHandlers: true }); } catch (e) { return { ok: false, message: 'Téléchargement impossible : vérifie la connexion Internet. (' + e.message + ')' }; }
@@ -381,6 +381,12 @@ async function installerMajApplication() {
     await fs.promises.writeFile(copie, Buffer.from(await r.arrayBuffer()));
   } else await fs.promises.copyFile(maj.fichier, copie);
   if (empreinteFichier(copie) !== maj.sha256) { fs.rmSync(copie, { force: true }); return { ok: false, message: 'Le fichier de mise à jour est abîmé ou a été modifié : installation refusée.' }; }
+  // Mac : on ouvre l'image disque ; l'élève glisse Labo Élève dans Applications (remplace l'ancienne version).
+  if (process.platform === 'darwin') {
+    const err = await shell.openPath(copie);
+    if (err) return { ok: false, message: 'Impossible d’ouvrir la mise à jour : ' + err };
+    return { ok: true, mac: true, message: 'Glisse l’icône Labo Élève dans le dossier Applications (choisis « Remplacer »), puis rouvre Labo Élève.' };
+  }
   // Installation silencieuse ; Windows demande l'autorisation (fenêtre « Oui / Non »), puis l'application redémarre.
   const r = await new Promise((resoudre) => {
     const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
@@ -539,13 +545,14 @@ let cacheGeogebra = { t: 0, dossier: null, version: null };
 function trouverGeogebra() {
   if (Date.now() - cacheGeogebra.t < 10_000) return cacheGeogebra;
   const candidats = [];
-  const racines = [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean);
+  const mac = process.platform === 'darwin';
+  const racines = mac ? ['/Applications', path.join(os.homedir(), 'Applications')] : [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean);
   for (const r of racines) {
     let entrees = [];
     try { entrees = fs.readdirSync(r, { withFileTypes: true }); } catch { continue; }
     for (const e of entrees) {
       if (!e.isDirectory() || !/geogebra/i.test(e.name)) continue;
-      const base = path.join(r, e.name);
+      const base = mac ? path.join(r, e.name, 'Contents') : path.join(r, e.name);
       const dossiers = [base];
       try { for (const s of fs.readdirSync(base, { withFileTypes: true })) if (s.isDirectory() && /^app-\d/.test(s.name)) dossiers.push(path.join(base, s.name)); } catch { /* ignoré */ }
       for (const d of dossiers) {
@@ -1664,7 +1671,12 @@ if (!app.requestSingleInstanceLock()) {
     // le chargement des fichiers internes. On garde un agent utilisateur sans accents.
     app.userAgentFallback = app.userAgentFallback.normalize('NFD').replace(/[^ -~]/g, '');
     enregistrerProtocole();
-    Menu.setApplicationMenu(null); // pas de menu : ni rechargement ni outils de développement au clavier
+    if (process.platform === 'darwin') {
+      Menu.setApplicationMenu(Menu.buildFromTemplate([
+        { label: app.name, submenu: [{ role: 'about', label: 'À propos de ' + app.name }, { type: 'separator' }, { role: 'hide', label: 'Masquer' }] },
+        { label: 'Édition', submenu: [{ role: 'undo', label: 'Annuler' }, { role: 'redo', label: 'Rétablir' }, { type: 'separator' }, { role: 'cut', label: 'Couper' }, { role: 'copy', label: 'Copier' }, { role: 'paste', label: 'Coller' }, { role: 'selectAll', label: 'Tout sélectionner' }] },
+      ]));
+    } else Menu.setApplicationMenu(null); // pas de menu : ni rechargement ni outils de développement au clavier
     // Suivi en direct : le PC du professeur écoute, les PC élèves envoient un signal.
     espace = creerEspaceClasses({
       ipcMain, dialog, obtenirFenetre: () => fenetre, lireConfig, edition: EDITION, pendantDialogue: classe.pendantDialogue,

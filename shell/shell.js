@@ -545,8 +545,10 @@ api.surChangement(apresInstallation);
 async function installerNouvelleVersion() {
   const boutons = document.querySelectorAll('[data-maj-installer], #btn-maj-appli');
   boutons.forEach((b) => { b.disabled = true; });
-  toast('Mise à jour', 'Téléchargement de la nouvelle version (une minute environ), puis clique sur « Oui » quand Windows le demande. L\'application va redémarrer.', 'info');
+  const mac = /Mac/i.test(navigator.platform || '');
+  toast('Mise à jour', mac ? 'Téléchargement de la nouvelle version (une minute environ)…' : 'Téléchargement de la nouvelle version (une minute environ), puis clique sur « Oui » quand Windows le demande. L\'application va redémarrer.', 'info');
   const r = await api.appli.majInstaller();
+  if (r.ok && r.mac) { toast('Presque fini', r.message, 'info'); boutons.forEach((b) => { b.disabled = false; }); return; }
   if (!r.ok) { toast('Mise à jour non installée', r.message, 'erreur'); boutons.forEach((b) => { b.disabled = false; }); }
 }
 function afficherBandeauMaj(m) {

@@ -32,6 +32,13 @@ async function envoyer(nom, corps, type) {
 (async () => {
   const NOM = 'Labo-Eleve-Setup.exe'; // toujours le même nom : le fichier est remplacé, rien ne s'accumule
   const info = { version, date: new Date().toISOString(), notes, eleve: { fichier: NOM, sha256: empreinteFichier(source), taille: fs.statSync(source).size } };
+  // version Mac (image disque construite par GitHub Actions, téléchargée dans installeur/) : publiée si elle existe pour cette version
+  const dmg = path.join(RACINE, 'installeur', `Labo-Eleve-${version}-mac.dmg`);
+  if (fs.existsSync(dmg)) {
+    info['eleve-mac'] = { fichier: 'Labo-Eleve-Mac.dmg', sha256: empreinteFichier(dmg), taille: fs.statSync(dmg).size };
+    console.log(`… envoi de la version Mac (${Math.round(info['eleve-mac'].taille / 1048576)} Mo)`);
+    await envoyer('Labo-Eleve-Mac.dmg', fs.readFileSync(dmg), 'application/octet-stream');
+  } else console.log('  (pas de version Mac pour ' + version + ' dans installeur/ : seule la version Windows est publiée)');
   console.log(`… envoi de l'installeur ${version} (${Math.round(info.eleve.taille / 1048576)} Mo)`);
   await envoyer(NOM, fs.readFileSync(source), 'application/octet-stream');
   // la fiche de version en dernier : les élèves ne voient la nouvelle version qu'une fois le fichier complet en ligne

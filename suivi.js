@@ -42,6 +42,12 @@ function creerSuivi({ app, ipcMain, obtenirFenetre, racineClasses, estProfDeverr
         source = (/MachineGuid\s+REG_SZ\s+([0-9a-f-]+)/i.exec(sortie) || [])[1] || null;
       } catch { source = null; }
     }
+    if (!source && process.platform === 'darwin') {
+      try {
+        const sortie = execFileSync('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        source = (/"IOPlatformUUID"\s*=\s*"([0-9A-F-]+)"/i.exec(sortie) || [])[1] || null;
+      } catch { source = null; }
+    }
     if (!source) { // repli : identifiant aléatoire gardé dans les données de l'application
       const f = path.join(app.getPath('userData'), 'poste.json');
       source = lireJson(f, {}).id;

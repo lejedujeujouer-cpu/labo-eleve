@@ -34,3 +34,6 @@ desktop.ini
 
 # Journal de construction
 build*.txt
+
+# Constructions d’essai
+installeur-essai*/
