@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-13 # Mac Intel (plus disponibles) ; l’image reste universelle (Intel + Apple Silicon)
+    runs-on: macos-15 # Mac Apple (image universelle Intel + Apple Silicon)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
