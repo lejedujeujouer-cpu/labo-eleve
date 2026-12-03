@@ -21,10 +21,14 @@ function analyserLien(lien) {
 
 // trousseau (chiffrement.js) : les fichiers personnels des élèves partent chiffrés et ne sont déchiffrés que sur les PC autorisés
 // envoyer : la fonction réseau (dans l'application : net.fetch d'Électron, qui suit le proxy et les certificats de Windows comme le navigateur)
-function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, envoyer: reseau = (u, o) => fetch(u, o) }) {
+// protection (protection-classes.js) : un fichier de classe modifié hors de Labo Prof est refusé, et la bonne version remise sur Nuage
+function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, protection = null, envoyer: reseau = (u, o) => fetch(u, o) }) {
   let conf = null; // { base, jeton, lien, mdp }
   let minuterie = null, attente = null, enCours = null, relancer = false, surveillant = null;
-  const etat = { derniere: null, erreur: null, envoyes: 0, recus: 0, horsLigne: false, attente: 0, chiffres: 0 };
+  const etat = { derniere: null, erreur: null, envoyes: 0, recus: 0, horsLigne: false, attente: 0, chiffres: 0, refuses: [] };
+  let distantsCycle = null;
+  // fichier de classe modifié à la main : noté (Labo Prof l'affiche) ; restaure : la bonne version a été remise sur Nuage
+  const noterRefus = (rel, restaure) => { etat.refuses = [{ rel, date: new Date().toISOString(), restaure }, ...etat.refuses.filter((x) => x.rel !== rel)].slice(0, 20); journal(`nuage : « ${rel} » modifié hors de Labo Prof — refusé${restaure ? ', bonne version remise sur Nuage' : ''}`); };
   const ecouteurs = new Set();
 
   const miroir = () => (conf ? path.join(dossierDonnees(), 'nuage', conf.jeton) : null);
@@ -112,6 +116,18 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, envo
       if (!clair) { connus[rel] = { etag: d.etag, ext: true }; return; } // pas pour ce PC : on ne le garde pas
       octets = clair;
     }
+    if (protection && protection.protege(rel)) {
+      let ancien = null; try { ancien = fs.readFileSync(local(rel)); } catch { /* pas encore sur ce PC */ }
+      if (!protection.accepter(miroir(), rel, octets, ancien)) {
+        // version refusée : ce PC garde la sienne et, si elle est bonne, la remet sur Nuage
+        if (ancien && protection.accepter(miroir(), rel, ancien, null)) {
+          const s = fs.statSync(local(rel));
+          await envoyerFichier(rel, { mtime: Math.round(s.mtimeMs), taille: s.size }, connus, distantsCycle || new Map());
+          noterRefus(rel, true);
+        } else { connus[rel] = { etag: d.etag, ext: true }; noterRefus(rel, false); } // ignorée jusqu'à la prochaine modification
+        return;
+      }
+    }
     const f = local(rel); fs.mkdirSync(path.dirname(f), { recursive: true });
     const tmp = f + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, octets); fs.renameSync(tmp, f);
     const s = fs.statSync(f);
@@ -123,6 +139,8 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, envo
   const envoyer = sansBloquer(envoyerFichier);
   async function envoyerFichier(rel, l, connus, distants) {
     let corps = fs.readFileSync(local(rel)), dest;
+    // fichier de classe modifié à la main sur ce PC : il ne part pas
+    if (protection && protection.protege(rel) && !protection.accepter(miroir(), rel, corps, null)) { connus[rel] = { ...(connus[rel] || {}), mtime: l.mtime, taille: l.taille }; return; }
     const v = voulus(rel);
     if (v) {
       if (!v.profs) { etat.attente++; return; } // la clé de l'enseignant n'est pas encore arrivée : on garde le fichier ici, en attendant
@@ -150,7 +168,10 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, envo
     const tete = await lister('0');
     const racineEtag = (tete.get('') || {}).etag;
     if (!changeLocal && racineEtag && racineEtag === memo.racine) { etat.derniere = new Date().toISOString(); etat.erreur = null; etat.horsLigne = false; return; }
-    const distants = await lister('infinity'); distants.delete('');
+    const tous = await lister('infinity'); tous.delete('');
+    // les clés (Classes/cles/) d'abord : les fichiers de classe signés se vérifient avec elles
+    const distants = new Map([...tous].sort(([a], [b]) => (b.startsWith('Classes/cles/') ? 1 : 0) - (a.startsWith('Classes/cles/') ? 1 : 0)));
+    distantsCycle = distants;
     // suppressions décidées (par l'enseignant ou l'application) : fichier commun .labo-supprimes.json
     let tombes = {};
     try { if (distants.has(TOMBES)) { const r = await requete('GET', TOMBES); if (r.status === 200) tombes = JSON.parse(await r.text()) || {}; } } catch { tombes = {}; }

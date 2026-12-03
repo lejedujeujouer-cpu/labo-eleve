@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { paireDeSignature } = require('./protection-classes');
 
 const MAGIQUE = Buffer.from('LABOCHIF1\n');
 const COMPTE_HISTORIQUE = 'prof-historique';
@@ -103,8 +104,10 @@ function creerTrousseau({ dossierDonnees, protection = null, nomFichierSur = (x)
   function publier(racine, id) {
     const c = assurer(id); const m = /^prof:(.+)$/.exec(id) || null, e = /^eleve:([^:]+):(.+)$/.exec(id) || null;
     const f = m ? fichierProf(racine, m[1]) : e ? fichierEleve(racine, e[1], e[2]) : null; if (!f) return;
-    try { const x = JSON.parse(fs.readFileSync(f, 'utf8')); if (x.pub === c.pub) return; } catch { /* absente */ }
-    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ id, pub: c.pub, date: new Date().toISOString() }));
+    // enseignant : sa clé publique de signature des classes (protection-classes.js) est publiée avec
+    const sig = m ? (() => { try { const k = cle(id); return k ? paireDeSignature(k.priv).pub : null; } catch { return null; } })() : null;
+    try { const x = JSON.parse(fs.readFileSync(f, 'utf8')); if (x.pub === c.pub && (x.sig || null) === sig) return; } catch { /* absente ou modifiée : réécrite */ }
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ id, pub: c.pub, ...(sig ? { sig } : {}), date: new Date().toISOString() }));
   }
   const lirePub = (f) => { try { const x = JSON.parse(fs.readFileSync(f, 'utf8')); return x && typeof x.pub === 'string' && x.pub.length > 40 ? x.pub : null; } catch { return null; } };
 

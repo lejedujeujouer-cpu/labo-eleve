@@ -1,7 +1,7 @@
 {
   "name": "labo-eleve",
   "productName": "Labo Élève",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Boîte à outils interactifs de mathématiques et de physique-chimie pour les élèves",
   "main": "main.js",
   "author": "Enseignant",
@@ -48,6 +48,7 @@
       "liste-eleves.js",
       "nuage.js",
       "chiffrement.js",
+      "protection-classes.js",
       "historique.js",
       "mise-a-jour.json",
       "evaluations.js",

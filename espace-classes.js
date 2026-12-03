@@ -53,7 +53,7 @@ const matiereNoeud = (c, n) => (n && n.matiere && (c.matieres || []).includes(n.
 const couleurValide = (c) => (/^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : null);
 const iconeValide = (i) => { const t = String(i || '').trim(); return t && [...t].length <= 4 && !/[<>&"']/.test(t) ? t : null; };
 
-function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, pendantDialogue, dossierDocuments, cheminLibre, nomFichierSur, urlPadValide, dossierDonnees, surIdentification = () => {}, surDeverrouillage = () => {}, surVerrouillage = () => {}, surLiberation = () => {}, surExamenLeve = () => {}, surExamenLocal = () => {}, ouvrirChemin = () => {}, edition = 'prof', racinesSupp = () => [] }) {
+function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, pendantDialogue, dossierDocuments, cheminLibre, nomFichierSur, urlPadValide, dossierDonnees, surIdentification = () => {}, surDeverrouillage = () => {}, surVerrouillage = () => {}, surLiberation = () => {}, surExamenLeve = () => {}, surExamenLocal = () => {}, ouvrirChemin = () => {}, edition = 'prof', racinesSupp = () => [], protection = null }) {
   const MESSAGE_ELEVE = "L'espace professeur se trouve dans l'application Labo Prof, installée sur l'ordinateur de l'enseignant.";
   let profConnecte = null; // id du compte enseignant connecté (Labo Prof)
   let eleveActuel = null;  // inscription active de l'élève : { classeId, classe, matiere, prof, profId, eleveId, nom }
@@ -77,6 +77,13 @@ function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, penda
     const tmp = `${f}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(valeur, null, 2));
     fs.renameSync(tmp, f);
+  }
+
+  // Fichiers de classe signés par Labo Prof (protection-classes.js) : une classe modifiée à la main est ignorée.
+  const classeAcceptee = (r, c) => !protection || protection.acceptable(r, c);
+  function ecrireClasse(f, classe) {
+    const c = { ...classe }; delete c._sig;
+    ecrireJson(f, protection && profConnecte ? protection.signer(profConnecte, c) : c);
   }
 
   // ---------- Comptes enseignants ----------
@@ -212,7 +219,7 @@ function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, penda
       for (const e of fs.readdirSync(r, { withFileTypes: true })) {
         if (!e.isDirectory() || !ID.test(e.name) || vues.has(e.name)) continue;
         const c = lireJson(path.join(r, e.name, 'classe.json'), null);
-        if (c && c.id && c.nom) { vues.add(e.name); liste.push(c); }
+        if (c && c.id && c.nom && classeAcceptee(r, c)) { vues.add(e.name); liste.push(c); }
       }
     }
     return liste
@@ -226,6 +233,12 @@ function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, penda
     const r = racine();
     if (!r || !profConnecte || !fs.existsSync(r)) return 0;
     let n = 0;
+    // protection : les classes d'avant la signature sont signées UNE fois (première connexion avec cette version) ;
+    // ensuite, une classe non signée ou mal signée a été modifiée à la main : elle n'est jamais validée.
+    const signe = !!(protection && protection.maPaire(profConnecte));
+    const fichierSignees = path.join(dossierDonnees(), 'classes-signees.json');
+    const signees = lireJson(fichierSignees, []), cle = path.resolve(r).toLowerCase();
+    const premiere = signe && !signees.includes(cle);
     for (const e of fs.readdirSync(r, { withFileTypes: true })) {
       if (!e.isDirectory() || !ID.test(e.name)) continue;
       const f = path.join(r, e.name, 'classe.json');
@@ -233,14 +246,21 @@ function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, penda
       if (!brut || !brut.id || !brut.nom) continue;
       const avant = JSON.stringify(brut);
       const c = normaliserClasse(JSON.parse(avant));
-      if (JSON.stringify(c) === avant || !peutGerer(c, profConnecte)) continue;
-      try { ecrireJson(f, c); n++; } catch { /* fichier momentanément inaccessible */ }
+      if (!peutGerer(c, profConnecte)) continue;
+      const normalisee = JSON.stringify(c) !== avant;
+      if (signe) {
+        if (brut._sig ? !protection.acceptable(r, brut) : !premiere) continue; // modifiée à la main : on ne la valide pas
+        if (brut._sig && !normalisee) continue; // déjà signée, rien à changer
+      } else if (!normalisee) continue;
+      try { ecrireClasse(f, c); n++; } catch { /* fichier momentanément inaccessible */ }
     }
+    if (premiere) { try { ecrireJson(fichierSignees, [...signees, cle]); } catch { /* disque */ } }
     return n;
   }
   function lireClasse(id) {
     if (typeof id !== 'string' || !ID.test(id) || !racine()) return null;
-    return normaliserClasse(lireJson(fichierClasse(id), null));
+    const c = lireJson(fichierClasse(id), null);
+    return c && classeAcceptee(racinePour(id), c) ? normaliserClasse(c) : null;
   }
 
   // ---------- Copie des classes de l'élève sur son PC (fonctionne sans réseau) ----------
@@ -515,7 +535,7 @@ function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, penda
     if (estArchivee(classe) && !memeArchivee) throw new Error(REFUS_ARCHIVE(classe));
     const resultat = transformation(classe);
     classe.modifie = new Date().toISOString();
-    ecrireJson(fichierClasse(id), classe);
+    ecrireClasse(fichierClasse(id), classe);
     return resultat === undefined ? classe : resultat;
   }
   const gerer = (canal, fn) => ipcMain.handle(canal, async (_e, ...args) => {
@@ -769,7 +789,8 @@ function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, penda
         classe.profNom = c.nom;
         if (!classe.matiere && c.matiere) { classe.matiere = c.matiere; classe.matieres = [c.matiere]; }
         if (!classe.profId) classe.profId = c.id;
-        ecrireJson(fichierClasse(classe.id), classe);
+        classe.modifie = new Date().toISOString();
+        ecrireClasse(fichierClasse(classe.id), classe);
       }
       return { prof: comptePublic(c) };
     });
@@ -797,7 +818,7 @@ function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, penda
         matiere: liste[0] || null, matieres: liste, profId: profConnecte, profNom: prof && prof.nom, coEnseignants: [],
         eleves: [], contenu: [], cree: new Date().toISOString(),
       };
-      ecrireJson(fichierClasse(classe.id), classe);
+      ecrireClasse(fichierClasse(classe.id), classe);
       return { classe };
     });
     gerer('prof:classe-modifier', (id, { nom, niveau, matiere, matieres, modeFocus, rechercheInternet } = {}) => modifierClasse(id, (c) => {

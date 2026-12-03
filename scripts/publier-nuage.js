@@ -39,8 +39,16 @@ async function envoyer(nom, corps, type) {
     console.log(`… envoi de la version Mac (${Math.round(info['eleve-mac'].taille / 1048576)} Mo)`);
     await envoyer('Labo-Eleve-Mac.dmg', fs.readFileSync(dmg), 'application/octet-stream');
   } else console.log('  (pas de version Mac pour ' + version + ' dans installeur/ : seule la version Windows est publiée)');
-  console.log(`… envoi de l'installeur ${version} (${Math.round(info.eleve.taille / 1048576)} Mo)`);
-  await envoyer(NOM, fs.readFileSync(source), 'application/octet-stream');
+  if (args.includes('--deja-envoye')) {
+    // installeur déjà envoyé autrement (ex. curl -T, si Nuage coupe les gros envois) : on vérifie juste qu'il est complet
+    const h = await fetch(url(NOM), { method: 'HEAD', headers: auth });
+    const taille = Number(h.headers.get('content-length') || 0);
+    if (h.status !== 200 || taille !== info.eleve.taille) throw new Error(`l'installeur sur Nuage n'est pas le bon (${h.status}, ${taille} octets au lieu de ${info.eleve.taille})`);
+    console.log(`… installeur ${version} déjà sur Nuage (${Math.round(taille / 1048576)} Mo, taille vérifiée)`);
+  } else {
+    console.log(`… envoi de l'installeur ${version} (${Math.round(info.eleve.taille / 1048576)} Mo)`);
+    await envoyer(NOM, fs.readFileSync(source), 'application/octet-stream');
+  }
   // la fiche de version en dernier : les élèves ne voient la nouvelle version qu'une fois le fichier complet en ligne
   const texte = JSON.stringify(info, null, 2);
   await envoyer('version.sig', signer(clePrivee(), texte) + '\n', 'text/plain');
@@ -50,4 +58,4 @@ async function envoyer(nom, corps, type) {
   const relue = r.status === 200 ? JSON.parse(await r.text()) : null;
   if (!relue || relue.version !== version) throw new Error('la fiche publiée ne se relit pas correctement');
   console.log(`✓ Version ${version} publiée sur Nuage. Les élèves la verront à la prochaine ouverture de Labo Élève (ou dans les 30 minutes).`);
-})().catch((e) => { console.error('✗ ' + e.message); process.exit(1); });
+})().catch((e) => { console.error('✗ ' + e.message + (e.cause ? ` (${e.cause.code || ''} ${e.cause.message || e.cause})` : '')); process.exit(1); });

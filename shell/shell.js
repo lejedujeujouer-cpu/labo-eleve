@@ -593,7 +593,18 @@ function texteNuage(e) {
   const att = e.attente ? ` · ⏳ ${e.attente} fichier(s) en attente de la clé de ton professeur (il doit ouvrir Labo Prof une fois)` : '';
   return (e.derniere ? `☁ Synchronisé avec Nuage à ${heureCourte(e.derniere)} · 🔒 copies et notes chiffrées` : '☁ Synchronisation en cours…') + att;
 }
+// Labo Prof : un fichier de classe modifié en dehors de Labo Prof (lien Nuage ouvert dans un navigateur) a été refusé
+const refusVus = new Set();
+function signalerRefus(e) {
+  if (etat.edition !== 'prof' || !e) return;
+  for (const x of [...(e.refuses || []), ...((e.supp || []).flatMap((y) => y.refuses || []))]) {
+    const k = x.rel + '|' + x.date; if (refusVus.has(k)) continue; refusVus.add(k);
+    const id = (x.rel.split('/')[1] || x.rel).replace(/-[0-9a-f]{6}$/, '').toUpperCase();
+    toast('⚠ Classe modifiée en dehors de Labo Prof', `Le fichier de la classe « ${id} » a été changé à la main sur Nuage (lien ouvert dans un navigateur, à ${heureCourte(x.date)}). ${x.restaure ? 'Ce changement est ignoré et la bonne version a été remise en place.' : 'Ce changement est ignoré.'}`, 'erreur');
+  }
+}
 function majEtatNuage(e) {
+  signalerRefus(e);
   const el = document.getElementById('nuage-etat'); if (!el) return;
   el.hidden = !(e && e.actif); el.textContent = texteNuage(e); el.classList.toggle('erreur', !!(e && (e.erreur || e.attente)));
   const c = document.getElementById('nuage-cle'); if (c) c.hidden = !(e && e.actif && e.compteProf);

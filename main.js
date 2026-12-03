@@ -13,6 +13,7 @@ const { creerModeClasse } = require('./mode-classe');
 const { creerEspaceClasses } = require('./espace-classes');
 const { creerNuage, analyserLien } = require('./nuage');
 const { creerTrousseau } = require('./chiffrement');
+const { creerProtection } = require('./protection-classes');
 const { creerHistorique } = require('./historique');
 const { creerSuivi } = require('./suivi');
 const { creerOffice } = require('./office');
@@ -143,9 +144,12 @@ const obtenirTrousseau = () => trousseau || (trousseau = creerTrousseau({
   dossierDonnees: () => app.getPath('userData'), nomFichierSur,
   protection: safeStorage.isEncryptionAvailable() ? { chiffrer: (t) => safeStorage.encryptString(t).toString('base64'), dechiffrer: (t) => safeStorage.decryptString(Buffer.from(t, 'base64')) } : null,
 }));
+// Fichiers de classe signés par Labo Prof : une classe modifiée à la main (lien Nuage ouvert dans un navigateur) est refusée
+let protection = null;
+const obtenirProtection = () => protection || (protection = creerProtection({ dossierDonnees: () => app.getPath('userData'), trousseau: obtenirTrousseau() }));
 // net.fetch : le moteur réseau de Chrome (proxy, certificats et antivirus de Windows pris en compte, comme dans le navigateur)
 const reseauNuage = (u, o) => net.fetch(u, { ...o, bypassCustomProtocolHandlers: true });
-const obtenirNuage = () => nuage || (nuage = creerNuage({ dossierDonnees: () => app.getPath('userData'), journal: (m) => console.log(m), trousseau: obtenirTrousseau(), envoyer: reseauNuage }));
+const obtenirNuage = () => nuage || (nuage = creerNuage({ dossierDonnees: () => app.getPath('userData'), journal: (m) => console.log(m), trousseau: obtenirTrousseau(), protection: obtenirProtection(), envoyer: reseauNuage }));
 // Autres liens Nuage (élève : un lien par enseignant) : un moteur de synchronisation et une copie locale par lien
 const nuagesSupp = new Map(); // jeton → moteur
 const miroirDeLien = (lien) => { const a = analyserLien(lien); return a ? path.join(app.getPath('userData'), 'nuage', a.jeton) : null; };
@@ -157,7 +161,7 @@ function demarrerNuagesSupp() {
   for (const [j, m] of nuagesSupp) if (!voulus.has(j)) { m.arreter(); nuagesSupp.delete(j); }
   for (const [j, x] of voulus) {
     if (nuagesSupp.has(j)) continue;
-    const m = creerNuage({ dossierDonnees: () => app.getPath('userData'), journal: (t) => console.log(t), trousseau: obtenirTrousseau(), envoyer: reseauNuage });
+    const m = creerNuage({ dossierDonnees: () => app.getPath('userData'), journal: (t) => console.log(t), trousseau: obtenirTrousseau(), protection: obtenirProtection(), envoyer: reseauNuage });
     m.surChangement((e) => { if (fenetre && !fenetre.isDestroyed()) fenetre.webContents.send('nuage:etat', { ...obtenirNuage().infos(), supp: [...nuagesSupp.values()].map((y) => y.infos()) }); });
     nuagesSupp.set(j, m); m.demarrer(x);
   }
@@ -1681,6 +1685,7 @@ if (!app.requestSingleInstanceLock()) {
     espace = creerEspaceClasses({
       ipcMain, dialog, obtenirFenetre: () => fenetre, lireConfig, edition: EDITION, pendantDialogue: classe.pendantDialogue,
       racinesSupp: () => (lireConfig().dossiersSupp || []).map((d) => path.join(d, 'Classes')),
+      protection: obtenirProtection(),
       ouvrirChemin: (p) => shell.openPath(p),
       dossierDocuments, cheminLibre, nomFichierSur, urlPadValide, dossierDonnees: () => app.getPath('userData'),
       surIdentification: (eleve) => { noterConnexion(eleve); suivi.definirEleve(eleve); majFocus(); if (eleve && eleve.classeId && eleve.eleveId) publierCle(`eleve:${eleve.classeId}:${eleve.eleveId}`); },
