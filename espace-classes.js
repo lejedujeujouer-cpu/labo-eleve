@@ -1167,7 +1167,19 @@ function creerEspaceClasses({ ipcMain, dialog, obtenirFenetre, lireConfig, penda
     return hotes;
   }
 
+  // Compte créé sur le PC d'un collègue : refusé par la protection tant qu'un enseignant déjà inscrit ne l'accepte pas.
+  function accepterCompte(c) {
+    exigerProf();
+    if (!c || typeof c.id !== 'string' || !c.sel || !c.empreinte) throw new Error('Compte invalide.');
+    const comptes = lireComptes();
+    if (comptes.some((x) => x.id === c.id)) return { deja: true };
+    const propre = { id: c.id, nom: c.nom ? nomPropre(c.nom, 50) : null, matiere: matiereValide(c.matiere), sel: String(c.sel), n: c.n, empreinte: String(c.empreinte), cree: c.cree || new Date().toISOString() };
+    ecrireComptes([...comptes, propre]);
+    return { ok: true };
+  }
+
   return {
+    accepterCompte,
     enregistrerIPC, hotesPadsClasses, racine, racinePour, verifierMotDePasse, copierPourLeProf, infoEnvoiProf, lireClasse, listerClasses, oublierIdentite, oublierInscription, activer, examenEleve,
     eleve: () => eleveActuel,
     modifierClasse,

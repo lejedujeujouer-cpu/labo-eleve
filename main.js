@@ -1324,6 +1324,17 @@ function enregistrerIPC() {
     try { const id = obtenirTrousseau().importer(fs.readFileSync(choix.filePaths[0], 'utf8'), mdp); publierCle(id); return { ok: true, id }; }
     catch (e) { return { ok: false, message: e.message }; }
   });
+  // nouveau compte enseignant créé sur le PC d'un collègue : un enseignant déjà inscrit (connecté) l'accepte ou le refuse
+  ipcMain.handle('nuage:compte-en-attente', (_e, id, accepter) => {
+    try {
+      const n = tousLesNuages().find((x) => (x.infos().comptesEnAttente || []).some((c) => c.id === id));
+      if (!n) return { ok: false, message: 'Ce compte n’est plus en attente.' };
+      const c = n.infos().comptesEnAttente.find((x) => x.id === id);
+      if (accepter) espace.accepterCompte(c);
+      n.oublierCompte(id); n.synchroniser();
+      return { ok: true };
+    } catch (e) { return { ok: false, message: e.message }; }
+  });
   ipcMain.handle('nuage:synchroniser', async () => { const r = await Promise.all(tousLesNuages().map((n) => n.synchroniser())); return r[0] || { ok: false }; });
 
   ipcMain.handle('maj:verifier', () => verifierDossierMaj());

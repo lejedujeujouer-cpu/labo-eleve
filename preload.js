@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('labo', {
     ajouterLien: (lien, mdp) => ipcRenderer.invoke('nuage:ajouter-lien', lien, mdp),
     retirerLien: (lien) => ipcRenderer.invoke('nuage:retirer-lien', lien),
     importerCle: (mdp) => ipcRenderer.invoke('nuage:importer-cle', mdp),
+    compteEnAttente: (id, accepter) => ipcRenderer.invoke('nuage:compte-en-attente', id, !!accepter),
     surEtat: (f) => ipcRenderer.on('nuage:etat', (_e, x) => f(x)),
   },
   oublierDossierMaj: () => ipcRenderer.invoke('maj:oublier-dossier'),

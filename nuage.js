@@ -25,8 +25,8 @@ function analyserLien(lien) {
 function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, protection = null, envoyer: reseau = (u, o) => fetch(u, o) }) {
   let conf = null; // { base, jeton, lien, mdp }
   let minuterie = null, attente = null, enCours = null, relancer = false, surveillant = null;
-  const etat = { derniere: null, erreur: null, envoyes: 0, recus: 0, horsLigne: false, attente: 0, chiffres: 0, refuses: [] };
-  let distantsCycle = null;
+  const etat = { derniere: null, erreur: null, envoyes: 0, recus: 0, horsLigne: false, attente: 0, chiffres: 0, refuses: [], comptesEnAttente: [] };
+  let distantsCycle = null, aRevoir = false;
   // fichier de classe modifié à la main : noté (Labo Prof l'affiche) ; restaure : la bonne version a été remise sur Nuage
   const noterRefus = (rel, restaure) => { etat.refuses = [{ rel, date: new Date().toISOString(), restaure }, ...etat.refuses.filter((x) => x.rel !== rel)].slice(0, 20); journal(`nuage : « ${rel} » modifié hors de Labo Prof — refusé${restaure ? ', bonne version remise sur Nuage' : ''}`); };
   const ecouteurs = new Set();
@@ -118,14 +118,21 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, prot
     }
     if (protection && protection.protege(rel)) {
       let ancien = null; try { ancien = fs.readFileSync(local(rel)); } catch { /* pas encore sur ce PC */ }
-      if (!protection.accepter(miroir(), rel, octets, ancien)) {
+      const v = protection.accepter(miroir(), rel, octets, ancien);
+      if (v === 'attente') { aRevoir = true; return 'attente'; } // pas encore vérifiable (clés pas encore arrivées) : au prochain cycle
+      if (v !== true) {
         // version refusée : ce PC garde la sienne et, si elle est bonne, la remet sur Nuage
-        if (ancien && protection.accepter(miroir(), rel, ancien, null)) {
+        if (ancien && protection.accepter(miroir(), rel, ancien, null) === true) {
           const s = fs.statSync(local(rel));
           await envoyerFichier(rel, { mtime: Math.round(s.mtimeMs), taille: s.size }, connus, distantsCycle || new Map());
+          const ec = distantsCycle && distantsCycle.get(rel); if (ec && connus[rel]) ec.etag = connus[rel].etag;
           noterRefus(rel, true);
-        } else { connus[rel] = { etag: d.etag, ext: true }; noterRefus(rel, false); } // ignorée jusqu'à la prochaine modification
-        return;
+        } else { // ignorée jusqu'à sa prochaine modification (ou jusqu'à une nouvelle liste signée de l'enseignant)
+          connus[rel] = { etag: d.etag, ext: true, refus: protection.version(miroir()) };
+          if (!(connus[rel] && etat.refuses.some((x) => x.rel === rel))) noterRefus(rel, false);
+        }
+        if (rel === 'Classes/professeurs.json') { const n = protection.comptesAjoutes(miroir(), octets); if (n.length) etat.comptesEnAttente = n; }
+        return 'refus';
       }
     }
     const f = local(rel); fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -140,7 +147,7 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, prot
   async function envoyerFichier(rel, l, connus, distants) {
     let corps = fs.readFileSync(local(rel)), dest;
     // fichier de classe modifié à la main sur ce PC : il ne part pas
-    if (protection && protection.protege(rel) && !protection.accepter(miroir(), rel, corps, null)) { connus[rel] = { ...(connus[rel] || {}), mtime: l.mtime, taille: l.taille }; return; }
+    if (protection && protection.protege(rel) && protection.accepter(miroir(), rel, corps, null) === false) { connus[rel] = { ...(connus[rel] || {}), mtime: l.mtime, taille: l.taille }; return; }
     const v = voulus(rel);
     if (v) {
       if (!v.profs) { etat.attente++; return; } // la clé de l'enseignant n'est pas encore arrivée : on garde le fichier ici, en attendant
@@ -158,9 +165,17 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, prot
   async function cycle() {
     if (!conf) return;
     fs.mkdirSync(miroir(), { recursive: true });
-    problemes = [];
+    problemes = []; aRevoir = false;
     const memo = lireEtat(); const connus = memo.fichiers || {};
     const locaux = parcourir(miroir());
+    // PC enseignant : sa liste signée des fichiers de Labo Prof (empreintes, suppressions) est tenue à jour
+    let mesListes = [];
+    if (protection) {
+      const supprimes = {};
+      for (const rel of Object.keys(connus)) if (!connus[rel].ext && !locaux.has(rel) && protection.parProf(rel)) supprimes[rel] = Date.now();
+      try { mesListes = protection.manifestesDeCePC(miroir(), locaux, supprimes); } catch (e) { journal('nuage : liste signée non mise à jour (' + e.message + ')'); }
+      for (const rel of mesListes) { try { const st = fs.statSync(local(rel)); locaux.set(rel, { dossier: false, mtime: Math.round(st.mtimeMs), taille: st.size }); } catch { /* disparu */ } }
+    }
     const changeLocal = [...locaux].some(([rel, l]) => !l.dossier && (!connus[rel] || connus[rel].mtime !== l.mtime || connus[rel].taille !== l.taille))
       || Object.keys(connus).some((rel) => !connus[rel].ext && !locaux.has(rel));
     etat.attente = 0;
@@ -169,10 +184,14 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, prot
     const racineEtag = (tete.get('') || {}).etag;
     if (!changeLocal && racineEtag && racineEtag === memo.racine) { etat.derniere = new Date().toISOString(); etat.erreur = null; etat.horsLigne = false; return; }
     const tous = await lister('infinity'); tous.delete('');
-    // les clés (Classes/cles/) d'abord : les fichiers de classe signés se vérifient avec elles
-    const distants = new Map([...tous].sort(([a], [b]) => (b.startsWith('Classes/cles/') ? 1 : 0) - (a.startsWith('Classes/cles/') ? 1 : 0)));
+    // ordre : clés des enseignants, listes signées, comptes enseignants, puis le reste (vérifié avec eux)
+    const rang = (rel) => (rel.startsWith('Classes/cles/') ? 0 : rel.startsWith('.labo-signatures/') ? 1 : /^Classes\/professeurs?\.json$/.test(rel) ? 2 : 3);
+    const distants = new Map([...tous].sort(([a], [b]) => rang(a) - rang(b)));
     distantsCycle = distants;
+    // la liste signée de ce PC part AVANT les fichiers qu'elle couvre (sinon les autres PC les refuseraient un instant)
+    for (const rel of mesListes) { await envoyer(rel, locaux.get(rel), connus, distants); const d = distants.get(rel); if (d && connus[rel]) d.etag = connus[rel].etag; else if (connus[rel]) distants.set(rel, { dossier: false, etag: connus[rel].etag, modif: Date.now() }); }
     // suppressions décidées (par l'enseignant ou l'application) : fichier commun .labo-supprimes.json
+    // (pour les fichiers de Labo Prof, ce sont ses listes signées qui décident : voir protection.suppression)
     let tombes = {};
     try { if (distants.has(TOMBES)) { const r = await requete('GET', TOMBES); if (r.status === 200) tombes = JSON.parse(await r.text()) || {}; } } catch { tombes = {}; }
     let tombesModifiees = false;
@@ -185,30 +204,44 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, prot
       }
       delete connus[rel];
     }
-    const enterre = (rel, d) => tombes[rel] && (!d || !d.modif || d.modif <= tombes[rel] + 2000);
+    const enterre = (rel, d) => {
+      const p = protection ? protection.suppression(miroir(), rel) : null;
+      if (p !== null) return p;
+      return tombes[rel] && (!d || !d.modif || d.modif <= tombes[rel] + 2000);
+    };
     // de Nuage vers ce PC
-    for (const [rel, d] of distants) {
-      if (d.dossier || rel === TOMBES || IGNORER.test(rel)) continue;
+    const traiter = async (rel, d) => {
+      if (d.dossier || rel === TOMBES || IGNORER.test(rel)) return;
       const l = locaux.get(rel), c = connus[rel];
-      if (c && c.ext && c.etag === d.etag) continue; // toujours pas pour ce PC
-      if (c && c.ext) { delete connus[rel]; await telecharger(rel, d, connus); continue; }
-      if (enterre(rel, d)) { if (l) { try { fs.rmSync(local(rel), { force: true }); } catch { /* occupé */ } } delete connus[rel]; locaux.delete(rel); continue; }
-      if (!l) { await telecharger(rel, d, connus); continue; }
+      if (c && c.ext && c.etag === d.etag && (!c.refus || !protection || c.refus === protection.version(miroir()))) return; // toujours pas pour ce PC
+      if (c && c.ext) { delete connus[rel]; return telecharger(rel, d, connus); }
+      if (enterre(rel, d)) { if (l) { try { fs.rmSync(local(rel), { force: true }); } catch { /* occupé */ } } delete connus[rel]; locaux.delete(rel); return; }
+      if (!l) return telecharger(rel, d, connus);
       const modifLocale = !c || c.mtime !== l.mtime || c.taille !== l.taille;
       const modifDistante = !c || c.etag !== d.etag;
-      if (modifDistante && !modifLocale) await telecharger(rel, d, connus);
-      else if (modifDistante && modifLocale) { // modifié des deux côtés : le plus récent gagne
-        if (d.modif > l.mtime) await telecharger(rel, d, connus); else await envoyer(rel, l, connus, distants);
-      } else if (modifLocale) await envoyer(rel, l, connus, distants);
-      else if (trousseau) { // inchangé : faut-il le rechiffrer ? (nouvelle clé d'élève ou d'enseignant, ou fichier encore en clair)
-        const v = voulus(rel);
-        if (v && v.profs && JSON.stringify(v.voulus.map((x) => x.id).sort()) !== JSON.stringify(c.dest || [])) await envoyer(rel, l, connus, distants);
+      if (modifDistante && !modifLocale) return telecharger(rel, d, connus);
+      if (modifDistante && modifLocale) { // modifié des deux côtés : le plus récent gagne
+        if (d.modif > l.mtime) return telecharger(rel, d, connus); return envoyer(rel, l, connus, distants);
       }
+      if (modifLocale) return envoyer(rel, l, connus, distants);
+      if (trousseau) { // inchangé : faut-il le rechiffrer ? (nouvelle clé d'élève ou d'enseignant, ou fichier encore en clair)
+        const v = voulus(rel);
+        if (v && v.profs && JSON.stringify(v.voulus.map((x) => x.id).sort()) !== JSON.stringify(c.dest || [])) return envoyer(rel, l, connus, distants);
+      }
+      return undefined;
+    };
+    const enAttente = [];
+    for (const [rel, d] of distants) {
+      // PC tout neuf : les listes signées se vérifient une fois les comptes enseignants connus → nouvel essai juste après eux
+      if (rang(rel) === 3 && enAttente.length) { aRevoir = false; for (const [r2, d2] of enAttente.splice(0)) await traiter(r2, d2); }
+      if ((await traiter(rel, d)) === 'attente') enAttente.push([rel, d]);
     }
+    for (const [r2, d2] of enAttente.splice(0)) await traiter(r2, d2);
     // de ce PC vers Nuage (nouveaux fichiers, ou fichiers disparus de Nuage : on les renvoie)
-    for (const [rel, l] of locaux) {
+    for (const [rel, l] of [...locaux].sort(([a], [b]) => rang(a) - rang(b))) {
       if (l.dossier || distants.has(rel) || rel === TOMBES) continue;
-      if (tombes[rel]) { try { fs.rmSync(local(rel), { force: true }); } catch { /* occupé */ } delete connus[rel]; continue; }
+      const p = protection ? protection.suppression(miroir(), rel) : null;
+      if (p === true || (p === null && tombes[rel])) { try { fs.rmSync(local(rel), { force: true }); } catch { /* occupé */ } delete connus[rel]; continue; }
       await envoyer(rel, l, connus, distants);
     }
     if (tombesModifiees) {
@@ -217,7 +250,7 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, prot
     }
     const apres = await lister('0');
     if (problemes.length) { ecrireEtat({ racine: null, fichiers: connus }); etat.derniere = new Date().toISOString(); etat.horsLigne = false; etat.erreur = `${problemes.length} fichier(s) pas encore synchronisé(s) — nouvel essai bientôt (${problemes[0]})`; journal('nuage : ' + problemes.join(' ; ')); return; }
-    ecrireEtat({ racine: (apres.get('') || {}).etag || null, fichiers: connus });
+    ecrireEtat({ racine: aRevoir ? null : (apres.get('') || {}).etag || null, fichiers: connus });
     etat.derniere = new Date().toISOString(); etat.erreur = null; etat.horsLigne = false;
   }
 
@@ -271,7 +304,8 @@ function creerNuage({ dossierDonnees, journal = () => {}, trousseau = null, prot
     finally { conf = ancien; }
   }
 
-  return { analyserLien, demarrer, arreter, synchroniser, tester, infos, miroir, surChangement: (f) => ecouteurs.add(f) };
+  const oublierCompte = (id) => { etat.comptesEnAttente = etat.comptesEnAttente.filter((c) => c.id !== id); ecouteurs.forEach((f) => { try { f(infos()); } catch { /* fenêtre fermée */ } }); };
+  return { analyserLien, demarrer, arreter, synchroniser, tester, infos, miroir, oublierCompte, surChangement: (f) => ecouteurs.add(f) };
 }
 
 module.exports = { creerNuage, analyserLien };

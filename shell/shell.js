@@ -603,8 +603,17 @@ function signalerRefus(e) {
     toast('⚠ Classe modifiée en dehors de Labo Prof', `Le fichier de la classe « ${id} » a été changé à la main sur Nuage (lien ouvert dans un navigateur, à ${heureCourte(x.date)}). ${x.restaure ? 'Ce changement est ignoré et la bonne version a été remise en place.' : 'Ce changement est ignoré.'}`, 'erreur');
   }
 }
+const comptesProposes = new Set();
+function proposerComptes(e) {
+  if (etat.edition !== 'prof' || !e) return;
+  for (const c of [...(e.comptesEnAttente || []), ...((e.supp || []).flatMap((y) => y.comptesEnAttente || []))]) {
+    if (comptesProposes.has(c.id)) continue; comptesProposes.add(c.id);
+    toast('Nouveau compte enseignant', `« ${c.nom || 'sans nom'} » a été ajouté au dossier partagé. Il ne compte pas tant que tu ne l'acceptes pas. Si ce n'est pas un collègue, ne fais rien.`, 'erreur',
+      { libelle: 'Accepter ce collègue', faire: async () => { const r = await api.nuage.compteEnAttente(c.id, true); toast(r.ok ? 'Collègue accepté' : 'Impossible', r.ok ? (c.nom || '') : r.message, r.ok ? 'succes' : 'erreur'); } });
+  }
+}
 function majEtatNuage(e) {
-  signalerRefus(e);
+  signalerRefus(e); proposerComptes(e);
   const el = document.getElementById('nuage-etat'); if (!el) return;
   el.hidden = !(e && e.actif); el.textContent = texteNuage(e); el.classList.toggle('erreur', !!(e && (e.erreur || e.attente)));
   const c = document.getElementById('nuage-cle'); if (c) c.hidden = !(e && e.actif && e.compteProf);
