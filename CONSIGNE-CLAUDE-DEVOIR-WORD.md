@@ -100,15 +100,22 @@ Dans Labo, l’écriture de l’élève s’affiche **par-dessus le PDF** : des 
 
 - Le cadre est un **tableau d’une seule cellule**, pleine largeur, **bordure fine gris clair** (½ pt, #BFBFBF), **sans trame de fond**, **vide** (aucun pointillé, aucun texte).
 - Il **ne flotte pas** : c’est un tableau dans le flux du texte, pas une « zone de texte » Word (une zone de texte flottante se décale dans le PDF et ne s’aligne plus avec les zones tracées dans Labo).
-- **Hauteur fixe** (« exactement »), à prévoir à raison d’**environ 0,75 cm par ligne d’écriture** :
+- **Hauteur fixe** (« exactement »), **calculée à partir de la réponse de l’élève, pas de la réponse du professeur** :
+  1. Rédige d’abord la réponse **comme un élève de lycée professionnel la poserait** : formule écrite en entier, valeurs remplacées, opération posée, une étape par ligne, résultat avec l’unité, phrase de conclusion si elle est demandée. Le corrigé du professeur est souvent plus court : ne t’en sers pas pour mesurer.
+  2. Compte les lignes de cette réponse d’élève, **ajoute 2 lignes de marge** (ratures, écriture plus grosse, opération posée en colonne), puis multiplie par **0,8 cm**.
+  3. Ne descends jamais sous les **minimums** ci-dessous. Dans le doute, **prends plus grand** : un cadre trop grand ne gêne pas, un cadre trop petit oblige l’élève à écrire en tout petit ou à déborder.
 
-| Réponse attendue | Hauteur du cadre |
+| Réponse attendue | Hauteur minimale du cadre |
 |---|---|
-| Relevé simple (une valeur, un mot) | 1,2 cm |
-| Phrase ou petite justification | 2 cm |
-| Justification argumentée | 2,5 à 3 cm |
-| **Calcul en plusieurs étapes** (ex. coordonnées du sommet) | **3,5 à 4,5 cm** |
-| Réponse à la problématique (Communiquer) | 3 cm |
+| Relevé simple (une valeur, un mot) | 1,5 cm |
+| Phrase ou petite justification | 2,5 cm |
+| Justification argumentée | 3,5 cm |
+| Calcul court (une formule appliquée, 2-3 lignes) | 3,5 cm |
+| **Calcul en plusieurs étapes** (ex. coordonnées du sommet, résolution d’équation, opération posée) | **5 à 6 cm** |
+| Réponse à la problématique (Communiquer) | 3,5 cm |
+
+- Si le professeur indique une taille dans sa demande (ex. « Q3 : grand cadre », « Q2 : 6 cm »), **sa consigne passe avant** ce calcul.
+- Si les cadres agrandis font passer le devoir à une page de plus, c’est acceptable : **ne réduis pas un cadre de calcul pour gagner de la place**. Raccourcis plutôt la situation ou regroupe deux relevés simples.
 
 - Le cadre suit immédiatement la ligne de la question (espacement 2 pt), et un espace d’environ 3 mm le sépare de la question suivante.
 - Sur papier, le cadre reste parfaitement utilisable pour écrire à la main.
@@ -146,7 +153,7 @@ C’est l’élément le plus important pour Labo : l’enseignant cale la répo
 - [ ] Numérotation Q1…Qn **continue, sans doublon**, identique dans le bandeau.
 - [ ] Chaque question : verbe en couleur, compétence alignée à droite par tabulation.
 - [ ] **Chaque question a son propre espace de réponse**, adapté au type (cadre vide, tableau imprimé, cadre image).
-- [ ] Cadres de réponse **vides** (aucun pointillé), bordure fine gris clair, hauteur fixe (≈ 0,75 cm par ligne d’écriture), dans le flux du texte.
+- [ ] Cadres de réponse **vides** (aucun pointillé), bordure fine gris clair, hauteur fixe **calculée sur la réponse d’un élève + 2 lignes** (minimums du 4.1 respectés, calculs en plusieurs étapes ≥ 5 cm), dans le flux du texte.
 - [ ] Tableaux : pleine largeur, bordures complètes, colonne des titres ≈ 18 %, hauteurs fixes, lettre de la fonction cohérente.
 - [ ] Aucune question coupée par un changement de page.
 - [ ] Corrigé complet, une étape par ligne, et fiche « Labo Prof » (type, zone, compétence, points).
