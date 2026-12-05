@@ -31,7 +31,11 @@ jobs:
         run: npx electron-builder --mac dmg --universal --publish never
       - name: Vérifier la signature ad hoc
         run: |
-          APP=$(find installeur -maxdepth 3 -name "Labo Élève.app" -type d | head -1)
+          # « *.app » et non « Labo Élève.app » : macOS écrit le É en deux caractères (E + accent), le nom exact ne correspond pas
+          ls installeur installeur/mac* || true
+          APP=$(find installeur -maxdepth 3 -name "*.app" -type d | head -1)
+          echo "Application : $APP"
+          test -n "$APP"
           codesign --verify --deep --verbose=2 "$APP"
           ls -la installeur/*.dmg
       - name: Garder le fichier (Actions › Artifacts)
