@@ -8,6 +8,7 @@ module.exports = {
   productName: 'Labo Prof',
   extraMetadata: { edition: 'prof', productName: 'Labo Prof', name: 'labo-prof' },
   directories: { output: 'installeur/prof' },
+  files: [...base.files, 'mise-a-jour-prof.json'], // lien des mises à jour de Labo Prof (pas dans Labo Élève)
   fileAssociations: [], // les fichiers .outil s'ouvrent avec Labo Élève
   win: { ...base.win, icon: 'shell/icones/prof.ico' },
   nsis: { ...base.nsis, shortcutName: 'Labo Prof', installerIcon: 'shell/icones/prof.ico', uninstallerIcon: 'shell/icones/prof.ico' },

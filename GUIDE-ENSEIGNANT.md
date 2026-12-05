@@ -192,6 +192,7 @@ Labo Élève vérifie tout seul (au démarrage, puis toutes les 30 minutes) s'il
 - Le dossier a **deux liens de partage** : un lien **en lecture seule** (intégré à Labo Élève, dans `mise-a-jour.json`), et un lien **avec le droit d'écrire**, gardé secret sur le PC du développeur (`cles-signature/publication-nuage.txt`).
 - Publier une nouvelle version : `npm run publier-nuage -- --notes "Ce qui change"` (après avoir construit les installateurs). La fiche de version est **signée** : une fausse mise à jour est refusée, et l'installateur téléchargé est vérifié par son empreinte avant d'être lancé.
 - Pas de mise à jour pendant un examen, le mode classe ou le mode focus : l'élève l'installe après la séance.
+- **Labo Prof** (version 1.2.4 et suivantes) se met à jour de la même façon, mais depuis **son propre dossier Nuage** « Labo Prof mise à jour », que les élèves ne connaissent pas. Son lien en lecture seule est dans `mise-a-jour-prof.json` : ce fichier est mis seulement dans l'installeur Labo Prof et n'est pas sur GitHub. Le lien d'écriture est dans `cles-signature/publication-nuage-prof.txt`. `npm run publier-nuage` publie les deux éditions ; ajoute `--eleve` ou `--prof` pour n'en publier qu'une. ⚠ Un PC qui a Labo Prof 1.2.3 ou plus ancien doit recevoir la 1.2.4 une fois à la main.
 
 ### Un(e) collègue veut modifier l'application (avec Claude)
 

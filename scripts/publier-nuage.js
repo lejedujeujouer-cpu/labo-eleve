@@ -1,8 +1,13 @@
-// Publie la nouvelle version de Labo Élève dans le dossier Nuage des mises à jour.
-// Les PC des élèves la voient (« Nouvelle version disponible → Installer ») grâce au lien EN LECTURE SEULE
-// écrit dans mise-a-jour.json. Ce script, lui, utilise un AUTRE lien du même dossier, avec le droit d'écrire,
-// gardé secret sur le PC du développeur : cles-signature/publication-nuage.txt (jamais dans l'application).
-// Usage : npm run publier-nuage [-- --notes "Ce qui change"] [-- --lien <lien d'écriture>]
+// Publie la nouvelle version dans les dossiers Nuage des mises à jour :
+// - Labo Élève → dossier « Labo mises à jour » (lien EN LECTURE SEULE dans mise-a-jour.json, connu des élèves) ;
+// - Labo Prof  → dossier « Labo Prof mises à jour » (lien en lecture seule dans mise-a-jour-prof.json, livré
+//   seulement avec Labo Prof : les élèves ne voient jamais l'installeur prof).
+// Ce script, lui, utilise les liens AVEC LE DROIT D'ÉCRIRE, gardés secrets sur le PC du développeur
+// (jamais dans l'application) : cles-signature/publication-nuage.txt et cles-signature/publication-nuage-prof.txt.
+// Usage : npm run publier-nuage [-- --notes "Ce qui change"] [-- --eleve | --prof] [-- --lien … --lien-prof …]
+//   sans --eleve ni --prof : les deux éditions (Labo Prof seulement si son lien d'écriture existe).
+// Un installeur déjà en ligne (même taille) n'est pas renvoyé : si Nuage coupe un gros envoi, envoie-le avec
+// curl -T puis relance ce script.
 const fs = require('fs');
 const path = require('path');
 const { signer, empreinteFichier } = require('../signature');
@@ -14,48 +19,68 @@ const version = require(path.join(RACINE, 'package.json')).version;
 const args = process.argv.slice(2);
 const option = (nom) => { const i = args.indexOf(nom); return i >= 0 ? String(args[i + 1] || '') : null; };
 const notes = option('--notes') || '';
-const FICHIER_LIEN = path.join(RACINE, 'cles-signature', 'publication-nuage.txt');
-const lien = option('--lien') || (fs.existsSync(FICHIER_LIEN) ? fs.readFileSync(FICHIER_LIEN, 'utf8').trim() : '');
-const a = analyserLien(lien);
-if (!a) { console.error(`✗ Lien d'écriture du dossier des mises à jour introuvable : mets-le dans ${FICHIER_LIEN} (ou --lien …).`); process.exit(1); }
+const lireLien = (opt, fichier) => option(opt) || (fs.existsSync(fichier) ? fs.readFileSync(fichier, 'utf8').trim() : '');
 
-const source = path.join(RACINE, 'installeur', `Labo Élève Setup ${version}.exe`);
-if (!fs.existsSync(source)) { console.error(`✗ Installeur introuvable : ${source} (construis-le d'abord).`); process.exit(1); }
+const FICHIER_ELEVE = path.join(RACINE, 'cles-signature', 'publication-nuage.txt');
+const FICHIER_PROF = path.join(RACINE, 'cles-signature', 'publication-nuage-prof.txt');
+const seulement = args.includes('--eleve') ? 'eleve' : args.includes('--prof') ? 'prof' : null;
 
-const auth = { Authorization: 'Basic ' + Buffer.from(`${a.jeton}:`).toString('base64'), 'X-Requested-With': 'XMLHttpRequest' };
-const url = (nom) => `${a.base}/public.php/webdav/${encodeURIComponent(nom)}`;
-async function envoyer(nom, corps, type) {
-  const r = await fetch(url(nom), { method: 'PUT', headers: { ...auth, 'Content-Type': type }, body: corps });
-  if (![200, 201, 204].includes(r.status)) throw new Error(`envoi de ${nom} refusé (${r.status})${r.status === 403 ? ' : ce lien n’a pas le droit d’écrire' : ''}`);
-}
+const CIBLES = {
+  eleve: {
+    nom: 'Labo Élève', qui: 'Les élèves', fichierLien: FICHIER_ELEVE, lien: lireLien('--lien', FICHIER_ELEVE),
+    exe: path.join(RACINE, 'installeur', `Labo Élève Setup ${version}.exe`), distant: 'Labo-Eleve-Setup.exe',
+    dmg: path.join(RACINE, 'installeur', `Labo-Eleve-${version}-mac.dmg`), distantMac: 'Labo-Eleve-Mac.dmg',
+  },
+  prof: {
+    nom: 'Labo Prof', qui: 'Tes autres PC', fichierLien: FICHIER_PROF, lien: lireLien('--lien-prof', FICHIER_PROF),
+    exe: path.join(RACINE, 'installeur', 'prof', `Labo Prof Setup ${version}.exe`), distant: 'Labo-Prof-Setup.exe',
+    dmg: path.join(RACINE, 'installeur', 'prof', `Labo-Prof-${version}-mac.dmg`), distantMac: 'Labo-Prof-Mac.dmg',
+  },
+};
 
-(async () => {
-  const NOM = 'Labo-Eleve-Setup.exe'; // toujours le même nom : le fichier est remplacé, rien ne s'accumule
-  const info = { version, date: new Date().toISOString(), notes, eleve: { fichier: NOM, sha256: empreinteFichier(source), taille: fs.statSync(source).size } };
-  // version Mac (image disque construite par GitHub Actions, téléchargée dans installeur/) : publiée si elle existe pour cette version
-  const dmg = path.join(RACINE, 'installeur', `Labo-Eleve-${version}-mac.dmg`);
-  if (fs.existsSync(dmg)) {
-    info['eleve-mac'] = { fichier: 'Labo-Eleve-Mac.dmg', sha256: empreinteFichier(dmg), taille: fs.statSync(dmg).size };
-    console.log(`… envoi de la version Mac (${Math.round(info['eleve-mac'].taille / 1048576)} Mo)`);
-    await envoyer('Labo-Eleve-Mac.dmg', fs.readFileSync(dmg), 'application/octet-stream');
-  } else console.log('  (pas de version Mac pour ' + version + ' dans installeur/ : seule la version Windows est publiée)');
-  if (args.includes('--deja-envoye')) {
-    // installeur déjà envoyé autrement (ex. curl -T, si Nuage coupe les gros envois) : on vérifie juste qu'il est complet
-    const h = await fetch(url(NOM), { method: 'HEAD', headers: auth });
-    const taille = Number(h.headers.get('content-length') || 0);
-    if (h.status !== 200 || taille !== info.eleve.taille) throw new Error(`l'installeur sur Nuage n'est pas le bon (${h.status}, ${taille} octets au lieu de ${info.eleve.taille})`);
-    console.log(`… installeur ${version} déjà sur Nuage (${Math.round(taille / 1048576)} Mo, taille vérifiée)`);
-  } else {
-    console.log(`… envoi de l'installeur ${version} (${Math.round(info.eleve.taille / 1048576)} Mo)`);
-    await envoyer(NOM, fs.readFileSync(source), 'application/octet-stream');
-  }
-  // la fiche de version en dernier : les élèves ne voient la nouvelle version qu'une fois le fichier complet en ligne
+async function publier(edition) {
+  const c = CIBLES[edition];
+  const a = analyserLien(c.lien);
+  if (!a) throw new Error(`lien d'écriture du dossier ${c.nom} introuvable : mets-le dans ${c.fichierLien}`);
+  if (!fs.existsSync(c.exe)) throw new Error(`installeur introuvable : ${c.exe} (construis-le d'abord)`);
+  const auth = { Authorization: 'Basic ' + Buffer.from(`${a.jeton}:`).toString('base64'), 'X-Requested-With': 'XMLHttpRequest' };
+  const url = (nom) => `${a.base}/public.php/webdav/${encodeURIComponent(nom)}`;
+  const envoyer = async (nom, corps, type) => {
+    const r = await fetch(url(nom), { method: 'PUT', headers: { ...auth, 'Content-Type': type }, body: corps });
+    if (![200, 201, 204].includes(r.status)) throw new Error(`envoi de ${nom} refusé (${r.status})${r.status === 403 ? ' : ce lien n’a pas le droit d’écrire' : ''}`);
+  };
+  // installeur (toujours le même nom : remplacé, rien ne s'accumule) ; pas renvoyé s'il est déjà en ligne
+  const envoyerInstalleur = async (local, nom) => {
+    const fiche = { fichier: nom, sha256: empreinteFichier(local), taille: fs.statSync(local).size };
+    const h = await fetch(url(nom), { method: 'HEAD', headers: auth }).catch(() => null);
+    if (h && h.status === 200 && Number(h.headers.get('content-length') || 0) === fiche.taille) {
+      console.log(`  … ${nom} déjà sur Nuage (${Math.round(fiche.taille / 1048576)} Mo, taille vérifiée)`);
+      return fiche;
+    }
+    console.log(`  … envoi de ${nom} (${Math.round(fiche.taille / 1048576)} Mo)`);
+    try { await envoyer(nom, fs.readFileSync(local), 'application/octet-stream'); } catch (e) {
+      throw new Error(`${e.message}${e.cause ? ` (${e.cause.code || ''} ${e.cause.message || e.cause})` : ''}\n  Si Nuage coupe l'envoi : curl -T "${local}" -u <jeton du lien d’écriture>: -H "X-Requested-With: XMLHttpRequest" "${url(nom)}" puis relance ce script.`);
+    }
+    return fiche;
+  };
+  console.log(`${c.nom} ${version} :`);
+  const info = { version, date: new Date().toISOString(), notes };
+  info[edition] = await envoyerInstalleur(c.exe, c.distant);
+  // version Mac (image disque construite par GitHub Actions, téléchargée dans installeur/) : publiée si elle existe
+  if (fs.existsSync(c.dmg)) info[`${edition}-mac`] = await envoyerInstalleur(c.dmg, c.distantMac);
+  else console.log(`  (pas de version Mac ${version} : seule la version Windows est publiée)`);
+  // la fiche de version en dernier : la nouvelle version n'est visible qu'une fois le fichier complet en ligne
   const texte = JSON.stringify(info, null, 2);
   await envoyer('version.sig', signer(clePrivee(), texte) + '\n', 'text/plain');
   await envoyer('version.json', texte, 'application/json');
-  // vérification : on relit la fiche publiée
   const r = await fetch(url('version.json'), { headers: auth });
   const relue = r.status === 200 ? JSON.parse(await r.text()) : null;
   if (!relue || relue.version !== version) throw new Error('la fiche publiée ne se relit pas correctement');
-  console.log(`✓ Version ${version} publiée sur Nuage. Les élèves la verront à la prochaine ouverture de Labo Élève (ou dans les 30 minutes).`);
-})().catch((e) => { console.error('✗ ' + e.message + (e.cause ? ` (${e.cause.code || ''} ${e.cause.message || e.cause})` : '')); process.exit(1); });
+  console.log(`✓ ${c.nom} ${version} publiée. ${c.qui} la verront à la prochaine ouverture (ou dans les 30 minutes).`);
+}
+
+(async () => {
+  const editions = seulement ? [seulement] : ['eleve', ...(analyserLien(CIBLES.prof.lien) ? ['prof'] : [])];
+  if (!seulement && editions.length === 1) console.log(`  (Labo Prof non publiée : pas de lien d'écriture dans ${FICHIER_PROF})`);
+  for (const e of editions) await publier(e);
+})().catch((e) => { console.error('✗ ' + e.message); process.exit(1); });

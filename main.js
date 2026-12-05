@@ -336,7 +336,10 @@ const VERSION_APPLI = String(require('./package.json').version || '0.0.0'); // v
 let majDistante = null; // { nouvelle, notes, lien, fichierDistant, sha256 }
 function lienMaj() {
   const c = lireConfigBrute(); if (c.lienMaj && analyserLien(c.lienMaj)) return c.lienMaj;
-  try { const l = JSON.parse(fs.readFileSync(path.join(__dirname, 'mise-a-jour.json'), 'utf8')).lien; return l && analyserLien(l) ? l : null; } catch { return null; }
+  // Labo Prof a son propre dossier : son lien est dans mise-a-jour-prof.json, livré seulement avec Labo Prof
+  // (jamais dans Labo Élève ni sur GitHub), pour que l'installeur prof ne soit jamais à la portée des élèves.
+  const lire = (nom) => { try { const l = JSON.parse(fs.readFileSync(path.join(__dirname, nom), 'utf8')).lien; return l && analyserLien(l) ? l : null; } catch { return null; } };
+  return (EDITION === 'prof' && lire('mise-a-jour-prof.json')) || lire('mise-a-jour.json');
 }
 const fichierDuLien = (lien, nom) => { const a = analyserLien(lien); return { url: `${a.base}/public.php/webdav/${encodeURIComponent(nom)}`, headers: { Authorization: 'Basic ' + Buffer.from(a.jeton + ':').toString('base64') } }; };
 async function verifierMajDistante() {

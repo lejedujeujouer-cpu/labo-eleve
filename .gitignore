@@ -37,3 +37,6 @@ build*.txt
 
 # Constructions d’essai
 installeur-essai*/
+
+# lien des mises à jour de Labo Prof (dans l’installeur prof seulement)
+mise-a-jour-prof.json
