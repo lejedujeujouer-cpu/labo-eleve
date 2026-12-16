@@ -323,3 +323,17 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin: 6p
 .exemple-reponse { margin-top: 3px; color: #15803d; }
 .exemple-tirage details summary { cursor: pointer; font-size: 13px; color: var(--texte-doux); }
 .exemple-erreur { color: #b91c1c; font-weight: 600; margin: 4px 0; }
+
+/* Accueil élève : grands boutons « S'entraîner » et « Mes évaluations » */
+.raccourcis-eleve { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 0 0 20px; }
+.raccourci-eleve { --c: #7c3aed; --c2: #a855f7; display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 20px; cursor: pointer; text-align: left; font: inherit; color: var(--texte);
+  border: 1.5px solid color-mix(in srgb, var(--c) 28%, var(--bord)); background: linear-gradient(135deg, color-mix(in srgb, var(--c) 10%, var(--surface)), var(--surface) 70%);
+  transition: transform .15s, box-shadow .15s, border-color .15s; }
+.raccourci-eleve:hover { transform: translateY(-2px); box-shadow: 0 12px 26px color-mix(in srgb, var(--c) 22%, transparent); border-color: var(--c); }
+.raccourci-eleve.evaluations { --c: #2563eb; --c2: #06b6d4; }
+.raccourci-ic { flex: none; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, var(--c), var(--c2)); box-shadow: 0 8px 18px color-mix(in srgb, var(--c) 35%, transparent); }
+.raccourci-ic svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.raccourci-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.raccourci-txt b { font-size: 20px; }
+.raccourci-txt small { font-size: 13.5px; color: var(--texte-doux); line-height: 1.35; }

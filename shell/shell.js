@@ -415,6 +415,8 @@ window.capturerOutilACote = async () => {
   return window.labo.ecran.capturer({ x: r.left, y: r.top, width: r.width, height: r.height });
 };
 window.ouvrirOutilACote = (id) => { const o = etat.outils.find((x) => x.id === id); if (!pourVolet2(o)) return false; if (etat.outil2 && etat.outil2.id === id) return true; ouvrirVolet2({ outil: o, titre: o.titre }); return true; };
+// Entraînement : « 📚 Revoir le cours » propose, à côté, les documents rangés dans les thèmes de la classe.
+window.ouvrirCoursACote = () => ouvrirChoixVolet2();
 $('#btn-volet2-changer').addEventListener('click', ouvrirChoixVolet2);
 $('#btn-volet2-fermer').addEventListener('click', () => fermerVolet2());
 $('#btn-volet2-inverser').addEventListener('click', () => $('#zone-volets').classList.toggle('inverse')); // sans recharger les outils

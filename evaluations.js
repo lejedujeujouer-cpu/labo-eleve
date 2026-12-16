@@ -1402,7 +1402,11 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
   // une série : des questions tirées au hasard (avec leurs nombres), corrigées tout de suite
   gerer('entr:serie', (d = {}) => {
     const el = moiEntr(), c = contenuEntr(el);
-    const pool = c.questions.filter((q) => q.chapitre === d.chapitre && (d.partie === 'cours' ? q.partie === 'cours' : q.partie !== 'cours' && q.notion === d.notion));
+    // Plusieurs automatismes à la fois (cases cochées par l'élève) : d.choix = [{ chapitre, notion }]
+    const choix = Array.isArray(d.choix) ? d.choix.slice(0, 60).filter((x) => x && typeof x === 'object') : null;
+    const pool = choix
+      ? c.questions.filter((q) => q.partie !== 'cours' && choix.some((x) => x.chapitre === q.chapitre && x.notion === q.notion))
+      : c.questions.filter((q) => q.chapitre === d.chapitre && (d.partie === 'cours' ? q.partie === 'cours' : q.partie !== 'cours' && q.notion === d.notion));
     if (!pool.length) throw new Error('Plus de questions ouvertes ici : demande à ton professeur.');
     const n = Math.min(20, Math.max(1, Number(d.nombre) || 10));
     const tirees = [];
@@ -1445,8 +1449,9 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
     const f = dossierEntr(el.classeId, 'suivi', el.eleveId + '.json');
     const x = lireJson(f, { series: {}, modules: {} });
     x.nom = el.nom || x.nom || ''; x.maj = new Date().toISOString();
-    if (d.serie && typeof d.serie === 'object') {
-      const k = texte(d.serie.cle, 150); if (k) { const s0 = x.series[k] || { faites: 0, questions: 0, justes: 0 }; s0.faites++; s0.questions += Math.min(50, Math.max(0, Number(d.serie.questions) || 0)); s0.justes += Math.min(50, Math.max(0, Number(d.serie.justes) || 0)); s0.derniere = { date: x.maj, questions: Number(d.serie.questions) || 0, justes: Number(d.serie.justes) || 0 }; x.series[k] = s0; }
+    // Une série peut mélanger plusieurs automatismes : un résultat par automatisme (d.series).
+    for (const serie of [d.serie, ...(Array.isArray(d.series) ? d.series.slice(0, 60) : [])]) if (serie && typeof serie === 'object') {
+      const k = texte(serie.cle, 150); if (k) { const s0 = x.series[k] || { faites: 0, questions: 0, justes: 0 }; s0.faites++; s0.questions += Math.min(50, Math.max(0, Number(serie.questions) || 0)); s0.justes += Math.min(50, Math.max(0, Number(serie.justes) || 0)); s0.derniere = { date: x.maj, questions: Number(serie.questions) || 0, justes: Number(serie.justes) || 0 }; x.series[k] = s0; }
     }
     if (d.module && ID.test(d.module.id || '')) { const a = d.module.auto || {}; x.modules[d.module.id] = { date: x.maj, titre: texte(d.module.titre, 80), juste: Object.values(a).filter((v) => v === 'juste').length, partiel: Object.values(a).filter((v) => v === 'partiel').length, faux: Object.values(a).filter((v) => v === 'faux').length, total: Number(d.module.total) || 0 }; }
     try { ecrireJson(f, x); } catch { return { horsLigne: true }; }

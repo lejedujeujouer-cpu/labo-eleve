@@ -296,9 +296,14 @@
         ${etat.archive ? '<button class="secondaire" id="btn-retour-annees">← Mes années précédentes</button>'
           : `${autres ? '<button class="secondaire" id="btn-changer-matiere">⇄ Changer de matière</button>' : '<button class="lien" id="btn-ajout-matiere">+ Ajouter une matière</button>'}
         ${anciennes.length ? '<button class="lien" id="btn-annees-entete">📚 Mes années précédentes</button>' : ''}
-        ${nbEvaluations ? '<button class="lien" id="btn-mes-evals">📝 Mes évaluations</button>' : ''}${entrainementOuvert ? '<button class="lien" id="btn-entrainement">🏋️ S’entraîner</button>' : ''}
         <button class="lien" id="btn-changer-eleve" title="Réservé au professeur">🔒 Changer d'élève</button>`}
       </div>
+      ${!courant && !etat.archive && (nbEvaluations || entrainementOuvert) ? `<div class="raccourcis-eleve">
+        ${entrainementOuvert ? `<button class="raccourci-eleve entrainement" id="btn-entrainement"><span class="raccourci-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><path d="M15 9l5-5M17 4h3v3"/></svg></span>
+          <span class="raccourci-txt"><b>S’entraîner</b><small>Automatismes, leçons et petits exercices, corrigés tout de suite</small></span></button>` : ''}
+        ${nbEvaluations ? `<button class="raccourci-eleve evaluations" id="btn-mes-evals"><span class="raccourci-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4.5V3h6v1.5M8.5 11l2 2 4-4M8.5 17h7"/></svg></span>
+          <span class="raccourci-txt"><b>Mes évaluations</b><small>Tes copies corrigées et tes notes</small></span></button>` : ''}
+      </div>` : ''}
       ${courant ? `<div class="barre-retour"><button class="bouton-retour" id="btn-retour-theme" title="Revenir en arrière (touche Retour arrière, Alt + ← ou bouton « précédent » de la souris)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>${fil.length > 1 ? `Retour : ${echapper(fil[fil.length - 2].nom)}` : 'Retour aux thèmes'}</button>
         <div class="fil"><button data-aller="">🏠 Thèmes</button>${fil.map((d, i) => (i === fil.length - 1 ? `<span>›</span><span class="courant">${echapper(d.nom)}</span>` : `<span>›</span><button data-aller="${d.id}">${echapper(d.nom)}</button>`)).join('')}</div></div>
         <h3 class="titre-theme" style="--c:${courant.couleur || m.couleur}"><span>${iconeElement(courant)}</span>${echapper(courant.nom)}</h3>` : ''}
