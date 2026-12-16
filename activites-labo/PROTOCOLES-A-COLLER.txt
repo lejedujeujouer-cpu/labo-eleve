@@ -47,3 +47,54 @@ Coche « Afficher les points associés » : compare cos θ et cos(−θ). Que re
 Clique sur « Faire un tour complet » et observe le cercle « déroulé » : quelle courbe donne sin θ ?
 Pourquoi cos θ et sin θ sont-ils toujours compris entre −1 et 1 ?
 Passe en mode « Défis » et obtiens au moins 8 bonnes réponses sur 10.
+
+=====================================================================
+ACTIVITÉ 3 — DEUX FAÇONS DE FAIRE GRANDIR 1 000 €  (Labo de maths)
+=====================================================================
+Labo Prof › Outils des élèves › Labo de maths › ➕ Créer mon expérience
+
+Titre : Suites géométriques — Deux façons de faire grandir 1 000 €
+Thème : Suites
+Niveaux : Tle
+Consigne / objectif :
+Comparer un placement qui augmente toujours de la même somme (suite arithmétique) et un placement qui augmente toujours du même pourcentage (suite géométrique). Savoir passer d’un terme au suivant, trouver la raison q, écrire uₙ = u₀ × qⁿ et reconnaître une suite croissante ou décroissante.
+Contenu : 🖥️ Simulateur installé → choisir le fichier suites-geometriques.html
+
+Protocole (copier tout le bloc ci-dessous, une étape par ligne) :
+Mode « Placements » : observe les points bleus (offre 1 : + 50 € par an) et les points orange (offre 2 : + 5 % par an).
+Avec le curseur « Année n », regarde comment on passe d’une année à la suivante pour chaque offre : que fait-on à chaque fois ?
+Complète d’abord ton tableau de la fiche à la calculatrice, puis coche « Afficher le tableau des valeurs » pour vérifier.
+Coche « Afficher les écarts et les quotients » : pour quelle offre l’écart est-il toujours le même ? Pour laquelle est-ce le quotient ?
+Coche « Montrer quand l’offre 2 passe devant » : à partir de quelle année l’offre 2 est-elle la plus avantageuse ?
+Mets la durée sur 20 ans : que deviennent les deux nuages de points ? Lequel « s’envole » ?
+Change le pourcentage de l’offre 2 (4 %, puis 8 %) : l’année où l’offre 2 passe devant change-t-elle ?
+Coche « Afficher les formules » et vérifie tes réponses aux questions 5 et 7.
+Mode « Quand la valeur baisse » : par quel nombre multiplie-t-on la valeur du véhicule chaque année ?
+La perte en euros est-elle la même chaque année ? Pourquoi ?
+Coche « Afficher la moitié du prix neuf » : au bout de combien d’années la valeur passe-t-elle sous 7 500 € ?
+Passe en mode « Défis » et obtiens au moins 8 bonnes réponses sur 10.
+
+=====================================================================
+ACTIVITÉ 4 — LE CO₂ DANS L’ATMOSPHÈRE DEPUIS 1960  (Labo de maths)
+=====================================================================
+Labo Prof › Outils des élèves › Labo de maths › ➕ Créer mon expérience
+
+Titre : Le CO₂ dans l’atmosphère — Statistique à deux variables
+Thème : Statistique et probabilités
+Niveaux : Tle
+Consigne / objectif :
+À partir des mesures de CO₂ de Mauna Loa (1960-2020), comparer trois ajustements (affine, polynomial de degré 2, exponentiel) grâce au coefficient R² et à une mesure test, interpréter les coefficients, utiliser le changement de variable z = log(y) et comprendre les limites d’une extrapolation.
+Contenu : 🖥️ Simulateur installé → choisir le fichier co2-ajustements.html
+
+Protocole (copier tout le bloc ci-dessous, une étape par ligne) :
+Mode « Observer » : coche « Seulement les points de la question 1 » et compare avec ton repère de la fiche.
+Coche « Relier les points dans l’ordre » : la concentration augmente-t-elle ? Les points sont-ils parfaitement alignés ?
+Coche « Tracer ma droite » et règle a et b pour que ta droite passe au plus près des points.
+Essaie d’obtenir un R² le plus proche possible de 1 : quel est ton meilleur R² ?
+Coche « Comparer avec la droite de la calculatrice » : ta droite est-elle proche de la sienne ?
+Mode « Modèles » : fais les trois ajustements à la calculatrice (questions 3, 4 et 5), puis coche « Afficher les équations et R² » pour vérifier.
+Coche les trois modèles : lequel colle le mieux aux points, surtout au début et à la fin ?
+Coche « Changement de variable z = log(y) » : les points (x ; z) sont-ils alignés ? Vérifie ta question 6.
+Décoche le changement de variable, place x sur 63 et coche « Afficher la mesure de 2023 » : quel modèle se trompe le moins ?
+Place x sur 80 (2040) : compare les trois estimations. Pourquoi faut-il rester prudent ?
+Passe en mode « Défis » et obtiens au moins 8 bonnes réponses sur 10.

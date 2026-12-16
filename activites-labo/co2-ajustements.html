@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le CO₂ dans l’atmosphère — Ajustements</title>
+<style>
+  :root { --fond: #f3f5fb; --carte: #fff; --texte: #1b2233; --doux: #5d6679; --bord: #dfe3ee; --pt: #1b2233; --aff: #2563eb; --pol: #16a34a; --exp: #ea580c; --main: #9333ea; --test: #dc2626; --accent: #5865f2; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", Arial, sans-serif; background: var(--fond); color: var(--texte); font-size: 15px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--carte); border-bottom: 1px solid var(--bord); }
+  header h1 { font-size: 19px; margin: 0; flex: 1; min-width: 220px; }
+  .modes { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { font: inherit; border: 1px solid var(--bord); background: #fff; border-radius: 9px; padding: 6px 12px; cursor: pointer; color: var(--texte); }
+  button:hover { border-color: var(--accent); }
+  button.actif, button.principal { background: var(--accent); color: #fff; border-color: var(--accent); }
+  main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(310px, 1fr); gap: 12px; padding: 12px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 12px; }
+  .carte + .carte { margin-top: 12px; }
+  .carte h2 { font-size: 15px; margin: 0 0 8px; color: var(--doux); text-transform: uppercase; letter-spacing: .04em; }
+  .graphe { width: 100%; aspect-ratio: 1.4; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .reglages { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; }
+  .reglages input[type=range] { width: 100%; }
+  .reglages output { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 80px; text-align: right; }
+  .options { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .options label { display: flex; gap: 8px; align-items: center; }
+  .ligne { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .aide { color: var(--doux); font-size: 13.5px; }
+  .rappel { background: #f7f8fc; border-radius: 10px; padding: 8px 10px; line-height: 1.6; font-size: 14px; }
+  .aff { color: var(--aff); font-weight: 700; } .pol { color: var(--pol); font-weight: 700; } .exp { color: var(--exp); font-weight: 700; } .main { color: var(--main); font-weight: 700; } .test { color: var(--test); font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { border: 1px solid var(--bord); padding: 4px 6px; text-align: right; }
+  th { background: #f7f8fc; text-align: center; }
+  .donnees { max-height: 260px; overflow: auto; }
+  .equations { font-size: 15px; line-height: 1.9; font-variant-numeric: tabular-nums; }
+  .consigne { font-size: 18px; margin: 4px 0 10px; line-height: 1.5; }
+  input[type=text] { font: inherit; padding: 6px 9px; border: 1px solid var(--bord); border-radius: 8px; width: 170px; }
+  .choix { display: flex; flex-wrap: wrap; gap: 6px; }
+  .choix button.pris { background: #eef0ff; border-color: var(--accent); font-weight: 700; }
+  .retour { margin-top: 8px; padding: 8px 10px; border-radius: 10px; display: none; line-height: 1.5; }
+  .retour.ok { display: block; background: #f0fdf4; border: 1px solid #86efac; }
+  .retour.ko { display: block; background: #fef2f2; border: 1px solid #fca5a5; }
+  .retour.indice { display: block; background: #fefce8; border: 1px solid #fde68a; }
+  .score { font-weight: 700; color: var(--accent); }
+  .info { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #fefce8; border: 1px solid #fde68a; line-height: 1.5; }
+  .gros { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  sup, sub { font-size: 75%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌍 Le CO₂ dans l’atmosphère depuis 1960 — Ajustements</h1>
+  <div class="modes">
+    <button id="m-observer" class="actif">🔍 Observer</button>
+    <button id="m-modeles">📐 Modèles</button>
+    <button id="m-defis">🎯 Défis</button>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="carte">
+      <h2 id="titre-graphe">Concentration en CO₂ (ppm) selon x (années depuis 1960)</h2>
+      <div class="graphe"><canvas id="cv"></canvas></div>
+      <p class="aide" id="legende" style="margin: 6px 0 0;"></p>
+    </div>
+    <div class="carte">
+      <h2>Les mesures (Mauna Loa, NOAA)</h2>
+      <div class="donnees" id="donnees"></div>
+    </div>
+  </section>
+
+  <section>
+    <!-- Partie A -->
+    <div class="carte" id="panneau-observer">
+      <h2>Le nuage de points</h2>
+      <div class="options">
+        <label><input type="checkbox" id="o-sept"> Seulement les points de la question 1 (x = 0, 10, 20 … 60)</label>
+        <label><input type="checkbox" id="o-relier"> Relier les points dans l’ordre</label>
+      </div>
+      <h2 style="margin-top: 14px;">Ta droite à la main</h2>
+      <div class="options"><label><input type="checkbox" id="o-main"> Tracer ma droite y = a x + b</label></div>
+      <div id="zone-main" hidden>
+        <div class="reglages" style="margin-top: 6px;">
+          <label for="r-a">a</label><input type="range" id="r-a" min="0.5" max="3" step="0.01" value="1.2"><output id="v-a"></output>
+          <label for="r-b">b</label><input type="range" id="r-b" min="290" max="335" step="0.1" value="300"><output id="v-b"></output>
+        </div>
+        <div class="options">
+          <label><input type="checkbox" id="o-ecarts" checked> Montrer les écarts entre les points et la droite</label>
+          <label><input type="checkbox" id="o-meilleure"> Comparer avec la droite de la calculatrice</label>
+        </div>
+        <div class="info" id="info-main"></div>
+      </div>
+      <p class="aide">Plus R² est proche de 1, mieux la droite passe près des points. La calculatrice trouve la droite qui donne le R² le plus grand possible.</p>
+    </div>
+
+    <!-- Parties B et C -->
+    <div class="carte" id="panneau-modeles" hidden>
+      <h2>Les trois modèles</h2>
+      <div class="options">
+        <label><input type="checkbox" id="c-aff" checked> <span class="aff">Affine</span> y = a x + b</label>
+        <label><input type="checkbox" id="c-pol"> <span class="pol">Polynomial de degré 2</span> y = a x² + b x + c</label>
+        <label><input type="checkbox" id="c-exp"> <span class="exp">Exponentiel</span> y = a × b<sup>x</sup></label>
+        <label><input type="checkbox" id="c-eq"> Afficher les équations et R² (vérifie tes résultats de calculatrice)</label>
+        <label><input type="checkbox" id="c-log"> Changement de variable z = log(y)</label>
+      </div>
+      <div class="equations rappel" id="equations" hidden style="margin-top: 8px;"></div>
+      <h2 style="margin-top: 14px;">Estimer avec les modèles</h2>
+      <div class="reglages">
+        <label for="r-x">x</label><input type="range" id="r-x" min="0" max="80" step="1" value="63"><output id="v-x"></output>
+      </div>
+      <div class="options"><label><input type="checkbox" id="c-2023"> Afficher la mesure de 2023 (x = 63 : 421,08 ppm)</label></div>
+      <div id="estimations" style="margin-top: 8px;"></div>
+    </div>
+
+    <!-- Défis -->
+    <div class="carte" id="panneau-defis" hidden>
+      <h2>Défi <span class="score" id="score"></span></h2>
+      <div class="consigne" id="consigne"></div>
+      <div id="reponse-zone"></div>
+      <div class="ligne"><button class="principal" id="verifier">✔ Vérifier</button><button id="suivant">🎲 Défi suivant</button><button id="indice">💡 Indice</button></div>
+      <div class="retour" id="retour"></div>
+    </div>
+
+    <div class="carte">
+      <h2>À retenir</h2>
+      <div class="rappel">
+        • <b>R²</b> (coefficient de détermination) est compris entre 0 et 1 : plus il est <b>proche de 1</b>, mieux le modèle colle aux points.<br>
+        • Modèle affine : <b>a</b> = augmentation moyenne de y quand x augmente de 1 (ici, en ppm par an).<br>
+        • Modèle exponentiel y = a × b<sup>x</sup> : y est multiplié par <b>b</b> chaque année ; b = 1 + t/100 ↔ hausse de t % par an.<br>
+        • Avec z = log(y) : si z = a′x + b′, alors y = 10<sup>b′</sup> × (10<sup>a′</sup>)<sup>x</sup>.<br>
+        • Estimer <b>hors</b> de la période des mesures (extrapoler) est risqué : rien ne garantit que la tendance continue.
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const fr = (x, d) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const signe = (x, d) => (x < 0 ? '− ' : '+ ') + fr(Math.abs(x), d);
+  const X = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
+  const Y = [316.91, 320.04, 325.68, 331.13, 338.76, 346.35, 354.45, 360.97, 369.71, 379.98, 390.10, 401.01, 414.21];
+  const TEST = { x: 63, y: 421.08 };
+  const etat = { mode: 'observer', defi: null, score: [0, 0], dernier: null };
+
+  // ---------- Ajustements (moindres carrés) ----------
+  const moy = (t) => t.reduce((s, v) => s + v, 0) / t.length;
+  function affine(xs, ys) {
+    const mx = moy(xs), my = moy(ys); let sxy = 0, sxx = 0, syy = 0;
+    xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; syy += (ys[i] - my) ** 2; });
+    const a = sxy / sxx; return { a, b: my - a * mx, r2: (sxy * sxy) / (sxx * syy) };
+  }
+  function degre2(xs, ys) {
+    const S = (k) => xs.reduce((s, x) => s + x ** k, 0), T = (k) => xs.reduce((s, x, i) => s + x ** k * ys[i], 0);
+    const M = [[S(4), S(3), S(2), T(2)], [S(3), S(2), S(1), T(1)], [S(2), S(1), xs.length, T(0)]];
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) { const f = M[j][i] / M[i][i]; for (let k = i; k < 4; k++) M[j][k] -= f * M[i][k]; }
+    const c = M[2][3] / M[2][2], b = (M[1][3] - M[1][2] * c) / M[1][1], a = (M[0][3] - M[0][2] * c - M[0][1] * b) / M[0][0];
+    const my = moy(ys); let ssr = 0, sst = 0; xs.forEach((x, i) => { ssr += (ys[i] - (a * x * x + b * x + c)) ** 2; sst += (ys[i] - my) ** 2; });
+    return { a, b, c, r2: 1 - ssr / sst };
+  }
+  const AFF = affine(X, Y), POL = degre2(X, Y), LOG = affine(X, Y.map(Math.log10));
+  const EXP = { a: 10 ** LOG.b, b: 10 ** LOG.a, r2: LOG.r2 }; // comme les calculatrices : R² de l'ajustement de log(y)
+  const MODELES = {
+    aff: { nom: 'affine', classe: 'aff', f: (x) => AFF.a * x + AFF.b },
+    pol: { nom: 'degré 2', classe: 'pol', f: (x) => POL.a * x * x + POL.b * x + POL.c },
+    exp: { nom: 'exponentiel', classe: 'exp', f: (x) => EXP.a * EXP.b ** x },
+  };
+  const annee = (x) => 1960 + x;
+
+  // ---------- Tableau des données ----------
+  function tableauDonnees() {
+    const sept = etat.mode === 'observer' && $('o-sept').checked;
+    let html = '<table><tr><th>Année</th><th>x</th><th>y (ppm)</th>' + ($('c-log').checked && etat.mode === 'modeles' ? '<th>z = log(y)</th>' : '') + '</tr>';
+    X.forEach((x, i) => {
+      if (sept && x % 10) return;
+      html += `<tr><td>${annee(x)}</td><td>${x}</td><td>${fr(Y[i], 2)}</td>${$('c-log').checked && etat.mode === 'modeles' ? `<td>${fr(Math.log10(Y[i]), 5)}</td>` : ''}</tr>`;
+    });
+    $('donnees').innerHTML = html + '</table>';
+  }
+
+  // ---------- Graphique ----------
+  function preparer(canvas) {
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr));
+    const cx = canvas.getContext('2d'); cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { cx, w: r.width, h: r.height };
+  }
+  const couleur = (nom) => getComputedStyle(document.body).getPropertyValue(nom).trim();
+  function pasJoli(etendue, cible = 6) { const brut = etendue / cible, p = 10 ** Math.floor(Math.log10(brut)), k = brut / p; return (k < 1.5 ? 1 : k < 3 ? 2 : k < 7 ? 5 : 10) * p; }
+
+  function dessiner() {
+    const { cx, w, h } = preparer($('cv'));
+    cx.clearRect(0, 0, w, h);
+    const modeLog = etat.mode === 'modeles' && $('c-log').checked;
+    const xmax = etat.mode === 'observer' ? 62 : 82;
+    const tr = (y) => (modeLog ? Math.log10(y) : y);
+    // étendue verticale : points + courbes affichées
+    let ys = Y.map(tr);
+    const courbes = [];
+    if (etat.mode === 'modeles') {
+      if (modeLog) courbes.push({ c: couleur('--exp'), f: (x) => LOG.a * x + LOG.b });
+      else for (const k of ['aff', 'pol', 'exp']) if ($('c-' + k).checked) courbes.push({ c: couleur('--' + k), f: MODELES[k].f });
+      for (const c of courbes) for (let x = 0; x <= xmax; x += 2) ys.push(c.f(x));
+      if ($('c-2023').checked) ys.push(tr(TEST.y));
+    }
+    if (etat.mode === 'observer' && $('o-main').checked) { const a = +$('r-a').value, b = +$('r-b').value; ys.push(b, a * xmax + b); }
+    let ymin = Math.min(...ys), ymax = Math.max(...ys);
+    const pas = pasJoli(ymax - ymin);
+    ymin = Math.floor(ymin / pas) * pas; ymax = Math.ceil(ymax / pas) * pas;
+    const g = 62, d = 14, haut = 14, bas = 38;
+    const PX = (x) => g + (x / xmax) * (w - g - d), PY = (y) => haut + (1 - (y - ymin) / (ymax - ymin)) * (h - haut - bas);
+    // zone d'extrapolation
+    if (etat.mode === 'modeles') {
+      cx.fillStyle = 'rgba(220, 38, 38, .06)'; cx.fillRect(PX(60), haut, PX(xmax) - PX(60), h - haut - bas);
+      cx.fillStyle = '#b91c1c'; cx.font = '12px system-ui'; cx.fillText('au-delà des mesures', PX(60) + 6, haut + 14);
+    }
+    // quadrillage
+    cx.font = '12px system-ui'; cx.lineWidth = 1;
+    const dec = pas < 0.001 ? 4 : pas < 0.01 ? 3 : pas < 1 ? 2 : 0;
+    for (let v = ymin; v <= ymax + pas / 1000; v += pas) {
+      cx.strokeStyle = '#e5e7eb'; cx.beginPath(); cx.moveTo(g, PY(v)); cx.lineTo(w - d, PY(v)); cx.stroke();
+      cx.fillStyle = '#64748b'; const t = fr(v, dec); cx.fillText(t, g - 8 - cx.measureText(t).width, PY(v) + 4);
+    }
+    for (let x = 0; x <= xmax; x += 10) {
+      cx.strokeStyle = '#f1f5f9'; cx.beginPath(); cx.moveTo(PX(x), haut); cx.lineTo(PX(x), h - bas); cx.stroke();
+      cx.fillStyle = '#64748b'; const t = String(x); cx.fillText(t, PX(x) - cx.measureText(t).width / 2, h - bas + 15);
+      cx.fillStyle = '#94a3b8'; const a = String(annee(x)); cx.font = '10.5px system-ui'; cx.fillText(a, PX(x) - cx.measureText(a).width / 2, h - bas + 28); cx.font = '12px system-ui';
+    }
+    cx.strokeStyle = '#94a3b8'; cx.lineWidth = 1.4; cx.beginPath(); cx.moveTo(g, haut); cx.lineTo(g, h - bas); cx.lineTo(w - d, h - bas); cx.stroke();
+    cx.fillStyle = '#475569'; cx.font = '13px system-ui'; cx.fillText('x', w - d - 10, h - bas - 6); cx.fillText(modeLog ? 'z = log(y)' : 'y (ppm)', g + 6, haut + 12);
+
+    // courbes des modèles
+    for (const c of courbes) {
+      cx.strokeStyle = c.c; cx.lineWidth = 2.5; cx.beginPath();
+      for (let x = 0; x <= xmax; x += 0.5) { const p = [PX(x), PY(c.f(x))]; x === 0 ? cx.moveTo(...p) : cx.lineTo(...p); }
+      cx.stroke();
+    }
+    // droite à la main
+    if (etat.mode === 'observer' && $('o-main').checked) {
+      const a = +$('r-a').value, b = +$('r-b').value;
+      if ($('o-meilleure').checked) { const p = pointsVus(), D = affine(p.map((q) => q[0]), p.map((q) => q[1])); cx.strokeStyle = couleur('--aff'); cx.lineWidth = 2; cx.setLineDash([6, 4]); cx.beginPath(); cx.moveTo(PX(0), PY(D.b)); cx.lineTo(PX(xmax), PY(D.a * xmax + D.b)); cx.stroke(); cx.setLineDash([]); }
+      if ($('o-ecarts').checked) {
+        cx.strokeStyle = 'rgba(147, 51, 234, .55)'; cx.lineWidth = 1.5;
+        X.forEach((x, i) => { if ($('o-sept').checked && x % 10) return; cx.beginPath(); cx.moveTo(PX(x), PY(Y[i])); cx.lineTo(PX(x), PY(a * x + b)); cx.stroke(); });
+      }
+      cx.strokeStyle = couleur('--main'); cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo(PX(0), PY(b)); cx.lineTo(PX(xmax), PY(a * xmax + b)); cx.stroke();
+    }
+    // relier
+    const visibles = X.map((x, i) => [x, Y[i]]).filter(([x]) => !(etat.mode === 'observer' && $('o-sept').checked && x % 10));
+    if (etat.mode === 'observer' && $('o-relier').checked) {
+      cx.strokeStyle = '#94a3b8'; cx.lineWidth = 1.2; cx.beginPath(); visibles.forEach(([x, y], k) => (k ? cx.lineTo(PX(x), PY(y)) : cx.moveTo(PX(x), PY(y)))); cx.stroke();
+    }
+    // points
+    cx.fillStyle = couleur('--pt');
+    for (const [x, y] of visibles) { const px = PX(x), py = PY(tr(y)); cx.beginPath(); cx.moveTo(px - 5, py - 5); cx.lineTo(px + 5, py + 5); cx.moveTo(px + 5, py - 5); cx.lineTo(px - 5, py + 5); cx.strokeStyle = couleur('--pt'); cx.lineWidth = 2; cx.stroke(); }
+    // mesure 2023
+    if (etat.mode === 'modeles' && $('c-2023').checked) {
+      const px = PX(TEST.x), py = PY(tr(TEST.y)); cx.fillStyle = couleur('--test');
+      cx.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 4 : 9, an = -Math.PI / 2 + (k * Math.PI) / 5; cx.lineTo(px + r * Math.cos(an), py + r * Math.sin(an)); } cx.closePath(); cx.fill();
+      cx.font = 'bold 12px system-ui'; cx.fillText('2023', px - 34, py - 8);
+    }
+    // estimation à x
+    if (etat.mode === 'modeles' && !modeLog) {
+      const x = +$('r-x').value; cx.strokeStyle = '#475569'; cx.setLineDash([4, 4]); cx.lineWidth = 1.2;
+      cx.beginPath(); cx.moveTo(PX(x), haut); cx.lineTo(PX(x), h - bas); cx.stroke(); cx.setLineDash([]);
+      for (const k of ['aff', 'pol', 'exp']) if ($('c-' + k).checked) { cx.fillStyle = couleur('--' + k); cx.beginPath(); cx.arc(PX(x), PY(MODELES[k].f(x)), 5.5, 0, 2 * Math.PI); cx.fill(); }
+    }
+    $('legende').innerHTML = modeLog
+      ? '✕ points (x ; log y) · <span class="exp">droite d’ajustement de z en x</span> : les points sont presque alignés, c’est ce qui justifie le modèle exponentiel.'
+      : '✕ mesures (moyenne annuelle)' + (etat.mode === 'modeles' ? ' · la zone rosée est <b>au-delà des mesures</b> : on y extrapole.' : '');
+  }
+
+  // ---------- Panneaux ----------
+  // R² d'une droite y = a x + b sur les points affichés : 1 − (écarts à la droite)² / (écarts à la moyenne)²
+  const pointsVus = () => X.map((x, i) => [x, Y[i]]).filter(([x]) => !($('o-sept').checked && x % 10));
+  function r2Droite(a, b) {
+    const p = pointsVus(), my = moy(p.map((q) => q[1]));
+    const res = p.reduce((s, [x, y]) => s + (y - (a * x + b)) ** 2, 0), tot = p.reduce((s, [, y]) => s + (y - my) ** 2, 0);
+    return 1 - res / tot;
+  }
+  const afficherR2 = (r) => (r < 0 ? 'négatif (droite très loin des points)' : fr(r, 3));
+  function majObserver() {
+    $('zone-main').hidden = !$('o-main').checked;
+    const a = +$('r-a').value, b = +$('r-b').value;
+    $('v-a').textContent = fr(a, 2); $('v-b').textContent = fr(b, 1);
+    const p = pointsVus(), calc = affine(p.map((q) => q[0]), p.map((q) => q[1]));
+    $('info-main').innerHTML = `<span class="main">Ta droite</span> : y = ${fr(a, 2)} x + ${fr(b, 1)}<br>R² de ta droite : <span class="gros">${afficherR2(r2Droite(a, b))}</span>`
+      + ($('o-meilleure').checked ? `<br><span class="aff">Droite de la calculatrice</span> : y = ${fr(calc.a, 2)} x + ${fr(calc.b, 2)} ; R² = <span class="gros">${fr(calc.r2, 3)}</span>` : '');
+  }
+  function majModeles() {
+    const log = $('c-log').checked;
+    $('equations').hidden = !$('c-eq').checked && !log;
+    let html = '';
+    if (log) {
+      html += `<b>Avec z = log(y)</b>, ajustement affine de z en x :<br><span class="exp">z = ${fr(LOG.a, 5)} x + ${fr(LOG.b, 5)}</span> ; R² = ${fr(LOG.r2, 3)}<br>`;
+      html += `10<sup>b′</sup> = 10<sup>${fr(LOG.b, 5)}</sup> ≈ <b>${fr(EXP.a, 1)}</b> (= a) ; 10<sup>a′</sup> = 10<sup>${fr(LOG.a, 5)}</sup> ≈ <b>${fr(EXP.b, 4)}</b> (= b)`;
+    }
+    if ($('c-eq').checked && !log) {
+      html += `<span class="aff">Affine</span> : y = ${fr(AFF.a, 2)} x ${signe(AFF.b, 2)} ; R² = ${fr(AFF.r2, 3)}<br>`
+        + `<span class="pol">Degré 2</span> : y = ${fr(POL.a, 3)} x² ${signe(POL.b, 3)} x ${signe(POL.c, 3)} ; R² = ${fr(POL.r2, 3)}<br>`
+        + `<span class="exp">Exponentiel</span> : y = ${fr(EXP.a, 1)} × ${fr(EXP.b, 4)}<sup>x</sup> ; R² = ${fr(EXP.r2, 3)}`;
+    }
+    if (!log && !$('c-eq').checked) $('equations').hidden = true;
+    $('equations').innerHTML = html;
+    if (log && !$('c-eq').checked) $('equations').innerHTML = '<b>Avec z = log(y)</b> : les points (x ; z) sont presque alignés. Fais l’ajustement affine de z en x à la calculatrice, puis coche « Afficher les équations et R² » pour vérifier.';
+    // estimations
+    const x = +$('r-x').value; $('v-x').textContent = `${x} (${annee(x)})`;
+    const choisis = ['aff', 'pol', 'exp'].filter((k) => $('c-' + k).checked);
+    let t = `<table><tr><th>Modèle</th><th>y estimé pour x = ${x}</th>${x === TEST.x && $('c-2023').checked ? '<th>écart avec 421,08</th>' : ''}</tr>`;
+    for (const k of choisis) {
+      const v = MODELES[k].f(x);
+      t += `<tr><td style="text-align:left" class="${MODELES[k].classe}">${MODELES[k].nom}</td><td>${$('c-eq').checked ? fr(v, 2) + ' ppm' : '<span class="aide">coche « équations »</span>'}</td>${x === TEST.x && $('c-2023').checked ? `<td>${$('c-eq').checked ? signe(v - TEST.y, 2) : '…'}</td>` : ''}</tr>`;
+    }
+    $('estimations').innerHTML = choisis.length ? t + '</table>' + (x > 60 ? '<p class="aide">⚠ x &gt; 60 : estimation en dehors des mesures (extrapolation).</p>' : '') : '<p class="aide">Coche au moins un modèle.</p>';
+  }
+
+  // ---------- Défis ----------
+  const hasard = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const parmi = (t) => t[Math.floor(Math.random() * t.length)];
+  const melanger = (t) => t.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const GENERATEURS = [
+    () => { const an = parmi([1972, 1988, 2003, 2019, 2031, 2045]); return { texte: `x est le nombre d’années depuis 1960. Quelle valeur de x correspond à l’année <b>${an}</b> ?`, rep: an - 1960, tol: 0, indice: 'x = année − 1960.', corr: `x = ${an} − 1960 = ${an - 1960}` }; },
+    () => { const a = parmi([1.2, 1.5, 1.61, 1.8, 2.1]), b = parmi([300, 305.5, 309.2, 312]), x = hasard(10, 80), v = a * x + b;
+      return { texte: `Avec le modèle y = ${fr(a, 2)} x + ${fr(b, 1)}, estime y pour <b>x = ${x}</b> (au centième).`, rep: Math.round(v * 100) / 100, tol: 0.011, unite: 'ppm', indice: `Remplace x par ${x} : ${fr(a, 2)} × ${x} + ${fr(b, 1)}.`, corr: `y = ${fr(a, 2)} × ${x} + ${fr(b, 1)} = ${fr(v, 2)} ppm` }; },
+    () => { const a = parmi([0.012, 0.013, 0.015]), b = parmi([0.8, 0.84, 0.9]), c = parmi([316, 316.3, 317]), x = parmi([20, 30, 50, 63, 70, 80]), v = a * x * x + b * x + c;
+      return { texte: `Avec le modèle y = ${fr(a, 3)} x² + ${fr(b, 2)} x + ${fr(c, 1)}, estime y pour <b>x = ${x}</b> (au centième).`, rep: Math.round(v * 100) / 100, tol: 0.011, unite: 'ppm', indice: `Calcule ${fr(a, 3)} × ${x}² + ${fr(b, 2)} × ${x} + ${fr(c, 1)} (attention : x² = ${x * x}).`, corr: `y = ${fr(a, 3)} × ${x * x} + ${fr(b, 2)} × ${x} + ${fr(c, 1)} = ${fr(v, 2)} ppm` }; },
+    () => { const a = parmi([310, 311.5, 312]), b = parmi([1.004, 1.0045, 1.005]), x = parmi([20, 40, 63, 80]), v = a * b ** x;
+      return { texte: `Avec le modèle y = ${fr(a, 1)} × ${String(b).replace('.', ',')}<sup>x</sup>, estime y pour <b>x = ${x}</b> (au centième).`, rep: Math.round(v * 100) / 100, tol: 0.011, unite: 'ppm', indice: 'Utilise la touche puissance : a × b^x.', corr: `y = ${fr(a, 1)} × ${String(b).replace('.', ',')}<sup>${x}</sup> ≈ ${fr(v, 2)} ppm` }; },
+    () => { const b = parmi([1.0045, 1.003, 1.006, 1.012, 1.02, 0.98]); const t = Math.round((b - 1) * 10000) / 100;
+      return { texte: `Dans le modèle y = a × b<sup>x</sup>, b = ${String(b).replace('.', ',')}. De quel pourcentage y varie-t-il chaque année ? (écris −2 pour une baisse de 2 %)`, rep: t, tol: 1e-6, unite: '%', indice: 'b = 1 + t/100, donc t = (b − 1) × 100.', corr: `t = (${String(b).replace('.', ',')} − 1) × 100 = ${String(t).replace('.', ',')} % ${t < 0 ? '(baisse)' : '(hausse)'}` }; },
+    () => { const a = parmi([1.61, 1.2, 2.3, 0.85]);
+      return { texte: `Le modèle affine est y = ${fr(a, 2)} x + 309,20. Selon ce modèle, de combien de ppm la concentration augmente-t-elle <b>chaque année</b> ?`, rep: a, tol: 1e-9, unite: 'ppm', indice: 'Le coefficient directeur a est l’augmentation de y quand x augmente de 1.', corr: `a = ${fr(a, 2)} : environ ${fr(a, 2)} ppm de plus chaque année.` }; },
+    () => { const r = melanger([['affine', fr(AFF.r2, 3)], ['degré 2', fr(POL.r2, 3)], ['exponentiel', fr(EXP.r2, 3)]]);
+      return { texte: `Voici les R² des trois ajustements : ${r.map(([n, v]) => `${n} : <b>${v}</b>`).join(' ; ')}. Quel modèle colle le mieux aux points ?`, choix: ['affine', 'degré 2', 'exponentiel'], rep: 'degré 2', indice: 'Le meilleur modèle a le R² le plus proche de 1.', corr: `Le modèle de degré 2 : R² = ${fr(POL.r2, 3)}, le plus proche de 1.` }; },
+    () => { const bp = parmi([2.4934, 2.5, 2.48, 2.51]); const v = 10 ** bp;
+      return { texte: `Avec z = log(y), on trouve z = 0,00195 x + ${String(bp).replace('.', ',')}. Calcule a = 10<sup>b′</sup> = 10<sup>${String(bp).replace('.', ',')}</sup> (au dixième).`, rep: Math.round(v * 10) / 10, tol: 0.051, indice: 'Sur la calculatrice : 10^ (touche 10ˣ, souvent en 2nde de « log »).', corr: `10<sup>${String(bp).replace('.', ',')}</sup> ≈ ${fr(v, 1)}` }; },
+    () => { const est = parmi([[MODELES.aff.f(63), 'affine'], [MODELES.pol.f(63), 'degré 2'], [MODELES.exp.f(63), 'exponentiel']]); const e = Math.round((est[0] - TEST.y) * 100) / 100;
+      return { texte: `Pour 2023 (x = 63), le modèle ${est[1]} donne <b>${fr(est[0], 2)} ppm</b>. La mesure est 421,08 ppm. Calcule l’écart estimation − mesure (au centième).`, rep: e, tol: 0.011, unite: 'ppm', indice: 'Écart = estimation − mesure (il peut être négatif).', corr: `${fr(est[0], 2)} − 421,08 = ${fr(e, 2)} ppm` }; },
+    () => ({ texte: 'Peut-on être sûr de l’estimation d’un modèle pour l’année 2100 (x = 140) ?', choix: ['oui, si R² est proche de 1', 'non, on extrapole loin des mesures'], rep: 'non, on extrapole loin des mesures', indice: 'Les mesures vont de 1960 à 2020. Que se passe-t-il au-delà ?', corr: 'Non : un bon R² dit que le modèle colle aux mesures de 1960 à 2020, pas que la tendance continuera (politiques climatiques, économie…).' }),
+  ];
+  function nouveauDefi() {
+    if (etat.score[1] >= 10) etat.score = [0, 0];
+    etat.dernier = etat.dernier == null ? hasard(0, GENERATEURS.length - 1) : (etat.dernier + hasard(1, GENERATEURS.length - 1)) % GENERATEURS.length;
+    etat.defi = { ...GENERATEURS[etat.dernier](), repondu: false, pris: null };
+    $('consigne').innerHTML = etat.defi.texte;
+    $('reponse-zone').innerHTML = etat.defi.choix
+      ? `<div class="choix">${melanger(etat.defi.choix).map((c) => `<button type="button" data-choix="${c}">${c}</button>`).join('')}</div>`
+      : `<input type="text" id="saisie" inputmode="decimal" autocomplete="off" placeholder="ta réponse"> ${etat.defi.unite || ''}`;
+    if (!etat.defi.choix) setTimeout(() => $('saisie') && $('saisie').focus(), 0);
+    $('retour').className = 'retour'; $('retour').innerHTML = '';
+    majScore();
+  }
+  function majScore() { $('score').textContent = `— ${etat.score[0]} / ${etat.score[1]}${etat.score[1] >= 10 ? ' (série terminée)' : ''}`; }
+  const lireNombre = (t) => { const s = String(t || '').replace(/\s|ppm|%/g, '').replace('−', '-').replace(',', '.'); return s && isFinite(+s) ? +s : NaN; };
+  function verifier() {
+    const d = etat.defi; if (!d || d.repondu) return;
+    let juste;
+    if (d.choix) { if (!d.pris) return; juste = d.pris === d.rep; }
+    else { const v = lireNombre($('saisie').value); if (isNaN(v)) { $('retour').className = 'retour ko'; $('retour').textContent = 'Écris un nombre (avec une virgule si besoin).'; return; } juste = Math.abs(v - d.rep) <= d.tol + 1e-9; }
+    d.repondu = true; etat.score[0] += juste ? 1 : 0; etat.score[1] += 1;
+    $('retour').className = 'retour ' + (juste ? 'ok' : 'ko');
+    $('retour').innerHTML = (juste ? '✅ Bravo ! ' : '❌ Pas tout à fait. ') + d.corr
+      + (etat.score[1] >= 10 ? `<br><b>Série terminée : ${etat.score[0]} / 10.</b> ${etat.score[0] >= 8 ? '🏆 Objectif atteint !' : 'Objectif : 8 / 10. Clique sur « Défi suivant » pour recommencer une série.'}` : '');
+    majScore();
+  }
+  $('reponse-zone').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-choix]'); if (!b || !etat.defi || etat.defi.repondu) return;
+    etat.defi.pris = b.dataset.choix; document.querySelectorAll('[data-choix]').forEach((x) => x.classList.toggle('pris', x === b));
+  });
+  $('reponse-zone').addEventListener('keydown', (e) => { if (e.key === 'Enter') verifier(); });
+  $('verifier').addEventListener('click', verifier);
+  $('suivant').addEventListener('click', nouveauDefi);
+  $('indice').addEventListener('click', () => { if (!etat.defi || etat.defi.repondu) return; $('retour').className = 'retour indice'; $('retour').innerHTML = '💡 ' + etat.defi.indice; });
+
+  // ---------- Modes ----------
+  function majTout() {
+    if (etat.mode === 'observer') majObserver(); else if (etat.mode === 'modeles') majModeles();
+    $('titre-graphe').textContent = etat.mode === 'modeles' && $('c-log').checked ? 'z = log(y) selon x (années depuis 1960)' : 'Concentration en CO₂ (ppm) selon x (années depuis 1960)';
+    tableauDonnees(); dessiner();
+  }
+  function changerMode(m) {
+    etat.mode = m;
+    ['observer', 'modeles', 'defis'].forEach((x) => $('m-' + x).classList.toggle('actif', x === m));
+    $('panneau-observer').hidden = m !== 'observer'; $('panneau-modeles').hidden = m !== 'modeles'; $('panneau-defis').hidden = m !== 'defis';
+    if (m === 'defis' && !etat.defi) nouveauDefi();
+    majTout();
+  }
+  $('m-observer').addEventListener('click', () => changerMode('observer'));
+  $('m-modeles').addEventListener('click', () => changerMode('modeles'));
+  $('m-defis').addEventListener('click', () => changerMode('defis'));
+  document.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { if (i.id !== 'saisie') majTout(); }));
+  window.addEventListener('resize', majTout);
+  majTout();
+})();
+</script>
+</body>
+</html>

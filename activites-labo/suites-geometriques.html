@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suites géométriques — Deux façons de faire grandir 1 000 €</title>
+<style>
+  :root { --fond: #f3f5fb; --carte: #fff; --texte: #1b2233; --doux: #5d6679; --bord: #dfe3ee; --o1: #2563eb; --o2: #ea580c; --v: #7c3aed; --seuil: #dc2626; --accent: #5865f2; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", Arial, sans-serif; background: var(--fond); color: var(--texte); font-size: 15px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--carte); border-bottom: 1px solid var(--bord); }
+  header h1 { font-size: 19px; margin: 0; flex: 1; min-width: 220px; }
+  .modes { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { font: inherit; border: 1px solid var(--bord); background: #fff; border-radius: 9px; padding: 6px 12px; cursor: pointer; color: var(--texte); }
+  button:hover { border-color: var(--accent); }
+  button.actif, button.principal { background: var(--accent); color: #fff; border-color: var(--accent); }
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 12px; padding: 12px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 12px; }
+  .carte + .carte { margin-top: 12px; }
+  .carte h2 { font-size: 15px; margin: 0 0 8px; color: var(--doux); text-transform: uppercase; letter-spacing: .04em; }
+  .graphe { width: 100%; aspect-ratio: 1.45; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .reglages { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; }
+  .reglages input[type=range] { width: 100%; }
+  .reglages output { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
+  .options { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .options label { display: flex; gap: 8px; align-items: center; }
+  .ligne { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .aide { color: var(--doux); font-size: 13.5px; }
+  .rappel { background: #f7f8fc; border-radius: 10px; padding: 8px 10px; line-height: 1.6; font-size: 14px; }
+  .o1 { color: var(--o1); font-weight: 700; } .o2 { color: var(--o2); font-weight: 700; } .vv { color: var(--v); font-weight: 700; } .rouge { color: var(--seuil); font-weight: 700; }
+  .passage { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 16px; font-variant-numeric: tabular-nums; align-items: center; }
+  .fleche { display: inline-block; padding: 1px 8px; border-radius: 8px; font-weight: 700; font-size: 14px; }
+  .fleche.o1 { background: #dbeafe; } .fleche.o2 { background: #ffedd5; } .fleche.vv { background: #ede9fe; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { border: 1px solid var(--bord); padding: 4px 6px; text-align: right; }
+  th { background: #f7f8fc; text-align: center; }
+  tr.choisie td { background: #fef9c3; }
+  .tableau { max-height: 300px; overflow: auto; }
+  .formule { font-size: 16px; line-height: 1.8; }
+  .consigne { font-size: 18px; margin: 4px 0 10px; line-height: 1.5; }
+  input[type=text] { font: inherit; padding: 6px 9px; border: 1px solid var(--bord); border-radius: 8px; width: 170px; }
+  input[type=number] { font: inherit; padding: 4px 6px; border: 1px solid var(--bord); border-radius: 8px; width: 100px; }
+  .choix { display: flex; flex-wrap: wrap; gap: 6px; }
+  .choix button.pris { background: #eef0ff; border-color: var(--accent); font-weight: 700; }
+  .retour { margin-top: 8px; padding: 8px 10px; border-radius: 10px; display: none; line-height: 1.5; }
+  .retour.ok { display: block; background: #f0fdf4; border: 1px solid #86efac; }
+  .retour.ko { display: block; background: #fef2f2; border: 1px solid #fca5a5; }
+  .retour.indice { display: block; background: #fefce8; border: 1px solid #fde68a; }
+  .score { font-weight: 700; color: var(--accent); }
+  .info { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #fefce8; border: 1px solid #fde68a; line-height: 1.5; }
+  sub { font-size: 75%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 Suites géométriques — Deux façons de faire grandir 1 000 €</h1>
+  <div class="modes">
+    <button id="m-placements" class="actif">💰 Placements</button>
+    <button id="m-baisse">🚗 Quand la valeur baisse</button>
+    <button id="m-defis">🎯 Défis</button>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="carte">
+      <h2 id="titre-graphe">Valeur du placement selon le nombre d’années n</h2>
+      <div class="graphe"><canvas id="cv"></canvas></div>
+      <p class="aide" id="legende" style="margin: 6px 0 0;"></p>
+    </div>
+    <div class="carte" id="carte-passage">
+      <h2>D’une année à la suivante</h2>
+      <div class="reglages">
+        <label for="r-n">Année n</label><input type="range" id="r-n" min="0" max="9" step="1" value="2"><output id="v-n"></output>
+      </div>
+      <div class="passage" id="passage" style="margin-top: 10px;"></div>
+    </div>
+  </section>
+
+  <section>
+    <!-- Parties A et B -->
+    <div class="carte" id="panneau-placements">
+      <h2>Les deux offres</h2>
+      <div class="reglages">
+        <label for="p-u0">Somme placée</label><input type="range" id="p-u0" min="500" max="5000" step="100" value="1000"><output id="v-u0"></output>
+        <label for="p-r"><span class="o1">Offre 1</span> : on ajoute</label><input type="range" id="p-r" min="10" max="200" step="5" value="50"><output id="v-r"></output>
+        <label for="p-t"><span class="o2">Offre 2</span> : hausse de</label><input type="range" id="p-t" min="1" max="15" step="0.5" value="5"><output id="v-t"></output>
+        <label for="p-N">Durée</label><input type="range" id="p-N" min="5" max="30" step="1" value="10"><output id="v-N"></output>
+      </div>
+      <div class="ligne"><button id="p-defaut">↺ Revenir à l’activité (1 000 € ; +50 € ; +5 % ; 10 ans)</button></div>
+      <div class="options">
+        <label><input type="checkbox" id="p-tableau"> Afficher le tableau des valeurs</label>
+        <label><input type="checkbox" id="p-quotients"> Afficher les écarts et les quotients</label>
+        <label><input type="checkbox" id="p-depasse"> Montrer quand l’offre 2 passe devant</label>
+        <label><input type="checkbox" id="p-formules"> Afficher les formules</label>
+      </div>
+      <div class="info" id="p-info" hidden></div>
+      <div class="formule rappel" id="p-formule" hidden style="margin-top: 8px;"></div>
+      <div class="tableau" id="p-table" hidden style="margin-top: 8px;"></div>
+    </div>
+
+    <!-- Partie C -->
+    <div class="carte" id="panneau-baisse" hidden>
+      <h2>Le véhicule</h2>
+      <div class="reglages">
+        <label for="b-v0">Prix neuf</label><input type="range" id="b-v0" min="5000" max="40000" step="500" value="15000"><output id="v-v0"></output>
+        <label for="b-t"><span class="vv">Baisse</span> chaque année</label><input type="range" id="b-t" min="1" max="30" step="1" value="10"><output id="v-bt"></output>
+        <label for="b-N">Durée</label><input type="range" id="b-N" min="5" max="20" step="1" value="10"><output id="v-bN"></output>
+      </div>
+      <div class="ligne"><button id="b-defaut">↺ Revenir à l’activité (15 000 € ; −10 %)</button></div>
+      <div class="options">
+        <label><input type="checkbox" id="b-tableau"> Afficher le tableau des valeurs</label>
+        <label><input type="checkbox" id="b-seuil"> Afficher la moitié du prix neuf</label>
+        <label><input type="checkbox" id="b-formules"> Afficher les formules</label>
+      </div>
+      <div class="info" id="b-info" hidden></div>
+      <div class="formule rappel" id="b-formule" hidden style="margin-top: 8px;"></div>
+      <div class="tableau" id="b-table" hidden style="margin-top: 8px;"></div>
+    </div>
+
+    <!-- Défis -->
+    <div class="carte" id="panneau-defis" hidden>
+      <h2>Défi <span class="score" id="score"></span></h2>
+      <div class="consigne" id="consigne"></div>
+      <div id="reponse-zone"></div>
+      <div class="ligne"><button class="principal" id="verifier">✔ Vérifier</button><button id="suivant">🎲 Défi suivant</button><button id="indice">💡 Indice</button></div>
+      <div class="retour" id="retour"></div>
+    </div>
+
+    <div class="carte">
+      <h2>À retenir</h2>
+      <div class="rappel">
+        • <b>Suite arithmétique</b> : on <b>ajoute</b> toujours le même nombre r (la raison) : u<sub>n+1</sub> = u<sub>n</sub> + r.<br>
+        • <b>Suite géométrique</b> : on <b>multiplie</b> toujours par le même nombre q (la raison) : u<sub>n+1</sub> = u<sub>n</sub> × q, et u<sub>n</sub> = u<sub>0</sub> × q<sup>n</sup>.<br>
+        • Une hausse de t % : q = 1 + t / 100. Une baisse de t % : q = 1 − t / 100.<br>
+        • Si u<sub>0</sub> &gt; 0 : q &gt; 1 → suite <b>croissante</b> ; 0 &lt; q &lt; 1 → suite <b>décroissante</b>.
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const nb = (x, d = 2) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const nbL = (x, dMax = 4) => (Math.round(x * 10 ** dMax) / 10 ** dMax).toLocaleString('fr-FR', { maximumFractionDigits: dMax });
+  const euros = (x) => nb(x) + ' €';
+  const etat = { mode: 'placements', defi: null, score: [0, 0], fini: false };
+
+  // ---------- Paramètres ----------
+  const P = () => ({ u0: +$('p-u0').value, r: +$('p-r').value, t: +$('p-t').value, N: +$('p-N').value });
+  const B = () => ({ v0: +$('b-v0').value, t: +$('b-t').value, N: +$('b-N').value });
+  const offre1 = (p, n) => p.u0 + p.r * n;
+  const offre2 = (p, n) => p.u0 * (1 + p.t / 100) ** n;
+  const vehicule = (b, n) => b.v0 * (1 - b.t / 100) ** n;
+  const arrondi = (x) => Math.round(x * 100) / 100;
+  // première année où l'offre 2 vaut STRICTEMENT plus que l'offre 1 (comparaison au centime)
+  function anneeDepasse(p, max = 200) { for (let n = 1; n <= max; n++) if (arrondi(offre2(p, n)) > arrondi(offre1(p, n))) return n; return null; }
+  function anneeSousSeuil(b) { for (let n = 0; n <= 500; n++) if (vehicule(b, n) < b.v0 / 2) return n; return null; }
+
+  // ---------- Graphique ----------
+  function preparer(canvas) {
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr));
+    const cx = canvas.getContext('2d'); cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { cx, w: r.width, h: r.height };
+  }
+  function pasJoli(etendue, cible = 6) {
+    const brut = etendue / cible, p = 10 ** Math.floor(Math.log10(brut)), k = brut / p;
+    return (k < 1.5 ? 1 : k < 3 ? 2 : k < 7 ? 5 : 10) * p;
+  }
+  const couleur = (nom) => getComputedStyle(document.body).getPropertyValue(nom).trim();
+
+  // series : [{ nom, couleur, forme, valeurs: [v0..vN] }], seuil : { valeur, texte } | null, n : année choisie
+  function dessiner({ series, N, seuil, n, depuisZero }) {
+    const { cx, w, h } = preparer($('cv'));
+    cx.clearRect(0, 0, w, h);
+    const g = 64, d = 16, haut = 14, bas = 36;
+    const toutes = series.flatMap((s) => s.valeurs).concat(seuil ? [seuil.valeur] : []);
+    let ymin = depuisZero ? 0 : Math.min(...toutes), ymax = Math.max(...toutes);
+    const pas = pasJoli(ymax - ymin || 1);
+    ymin = Math.floor(ymin / pas) * pas; ymax = Math.ceil(ymax / pas) * pas; if (ymax === ymin) ymax += pas;
+    const X = (k) => g + (k / N) * (w - g - d), Y = (v) => haut + (1 - (v - ymin) / (ymax - ymin)) * (h - haut - bas);
+    // quadrillage
+    cx.font = '12px system-ui'; cx.lineWidth = 1;
+    for (let v = ymin; v <= ymax + 1e-9; v += pas) {
+      cx.strokeStyle = '#e5e7eb'; cx.beginPath(); cx.moveTo(g, Y(v)); cx.lineTo(w - d, Y(v)); cx.stroke();
+      cx.fillStyle = '#64748b'; const t = Math.round(v).toLocaleString('fr-FR'); cx.fillText(t, g - 8 - cx.measureText(t).width, Y(v) + 4);
+    }
+    const pasN = N <= 12 ? 1 : N <= 20 ? 2 : 5;
+    for (let k = 0; k <= N; k += pasN) {
+      cx.strokeStyle = '#f1f5f9'; cx.beginPath(); cx.moveTo(X(k), haut); cx.lineTo(X(k), h - bas); cx.stroke();
+      cx.fillStyle = '#64748b'; const t = String(k); cx.fillText(t, X(k) - cx.measureText(t).width / 2, h - bas + 16);
+    }
+    cx.strokeStyle = '#94a3b8'; cx.lineWidth = 1.4;
+    cx.beginPath(); cx.moveTo(g, haut); cx.lineTo(g, h - bas); cx.lineTo(w - d, h - bas); cx.stroke();
+    cx.fillStyle = '#475569'; cx.font = '13px system-ui';
+    cx.fillText('n (années)', w - d - 70, h - 4); cx.fillText('€', 8, haut + 10);
+    // seuil
+    if (seuil) {
+      cx.strokeStyle = couleur('--seuil'); cx.setLineDash([7, 5]); cx.lineWidth = 2;
+      cx.beginPath(); cx.moveTo(g, Y(seuil.valeur)); cx.lineTo(w - d, Y(seuil.valeur)); cx.stroke(); cx.setLineDash([]);
+      cx.fillStyle = couleur('--seuil'); cx.font = 'bold 13px system-ui'; cx.fillText(seuil.texte, w - d - cx.measureText(seuil.texte).width, Y(seuil.valeur) - 6);
+    }
+    // année choisie
+    if (n != null) { cx.fillStyle = 'rgba(250, 204, 21, .18)'; const lg = Math.max(10, (w - g - d) / N * 0.6); cx.fillRect(X(n) - lg / 2, haut, lg, h - haut - bas); }
+    // points (nuage : une suite = des points isolés, pas une courbe)
+    for (const s of series) {
+      cx.fillStyle = s.couleur;
+      s.valeurs.forEach((v, k) => {
+        const x = X(k), y = Y(v), r = k === n ? 7 : 5;
+        cx.beginPath();
+        if (s.forme === 'carre') cx.rect(x - r, y - r, 2 * r, 2 * r); else cx.arc(x, y, r, 0, 2 * Math.PI);
+        cx.fill();
+      });
+    }
+  }
+
+  // ---------- Mode Placements (parties A et B) ----------
+  function majPlacements() {
+    const p = P();
+    $('v-u0').textContent = euros(p.u0).replace(',00', ''); $('v-r').textContent = '+ ' + p.r + ' €'; $('v-t').textContent = '+ ' + nbL(p.t, 1) + ' %'; $('v-N').textContent = p.N + ' ans';
+    $('r-n').max = p.N - 1; if (+$('r-n').value > p.N - 1) $('r-n').value = p.N - 1;
+    const n = +$('r-n').value, q = 1 + p.t / 100;
+    const v1 = [], v2 = [];
+    for (let k = 0; k <= p.N; k++) { v1.push(offre1(p, k)); v2.push(offre2(p, k)); }
+    dessiner({ series: [{ couleur: couleur('--o1'), forme: 'carre', valeurs: v1 }, { couleur: couleur('--o2'), forme: 'rond', valeurs: v2 }], N: p.N, n, depuisZero: false });
+    $('legende').innerHTML = `<span class="o1">■ Offre 1</span> : on ajoute ${p.r} € par an &nbsp; · &nbsp; <span class="o2">● Offre 2</span> : hausse de ${nbL(p.t, 1)} % par an`;
+    $('v-n').textContent = `${n} → ${n + 1}`;
+    $('passage').innerHTML = `
+      <span class="o1">Offre 1</span><span>${euros(offre1(p, n))} <span class="fleche o1">+ ${p.r} €</span> ${euros(offre1(p, n + 1))}</span>
+      <span class="o2">Offre 2</span><span>${euros(offre2(p, n))} <span class="fleche o2">× ${nbL(q, 4)}</span> ${euros(offre2(p, n + 1))}</span>`;
+    // tableau
+    $('p-table').hidden = !$('p-tableau').checked;
+    if ($('p-tableau').checked) {
+      const ecarts = $('p-quotients').checked;
+      let html = `<table><tr><th>n</th><th class="o1">Offre 1 (€)</th>${ecarts ? '<th>écart avec l’année d’avant</th>' : ''}<th class="o2">Offre 2 = u<sub>n</sub> (€)</th>${ecarts ? '<th>quotient u<sub>n</sub> ÷ u<sub>n−1</sub></th>' : ''}</tr>`;
+      for (let k = 0; k <= p.N; k++) {
+        html += `<tr${k === n ? ' class="choisie"' : ''}><td>${k}</td><td>${nb(v1[k])}</td>${ecarts ? `<td>${k ? '+ ' + nb(v1[k] - v1[k - 1]) : '—'}</td>` : ''}<td>${nb(v2[k])}</td>${ecarts ? `<td>${k ? nbL(arrondi(v2[k]) / arrondi(v2[k - 1]), 4) : '—'}</td>` : ''}</tr>`;
+      }
+      $('p-table').innerHTML = html + '</table>';
+    }
+    // dépassement
+    $('p-info').hidden = !$('p-depasse').checked;
+    if ($('p-depasse').checked) {
+      const k = anneeDepasse(p);
+      const fin = p.N, ecart = offre2(p, fin) - offre1(p, fin);
+      $('p-info').innerHTML = (k ? `L’offre 2 rapporte <b>plus</b> que l’offre 1 à partir de <b>n = ${k}</b>${k === 2 && p.u0 === 1000 && p.r === 50 && p.t === 5 ? ' (en n = 1, les deux offres sont égales : 1 050 €)' : ''}.` : 'L’offre 2 ne dépasse jamais l’offre 1 ici.')
+        + `<br>Après ${fin} ans : offre 1 = <b class="o1">${euros(offre1(p, fin))}</b>, offre 2 = <b class="o2">${euros(offre2(p, fin))}</b> (écart : ${euros(Math.abs(ecart))}).`;
+    }
+    $('p-formule').hidden = !$('p-formules').checked;
+    if ($('p-formules').checked) {
+      $('p-formule').innerHTML = `<span class="o1">Offre 1</span> : on <b>ajoute</b> ${p.r} → suite <b>arithmétique</b> de raison r = ${p.r}.<br>&nbsp;&nbsp;valeur(n+1) = valeur(n) + ${p.r} ; valeur(n) = ${p.u0} + ${p.r} × n<br>`
+        + `<span class="o2">Offre 2</span> : on <b>multiplie</b> par ${nbL(q, 4)} → suite <b>géométrique</b> de raison q = ${nbL(q, 4)}.<br>&nbsp;&nbsp;u<sub>n+1</sub> = u<sub>n</sub> × ${nbL(q, 4)} ; u<sub>n</sub> = ${p.u0} × ${nbL(q, 4)}<sup>n</sup>`;
+    }
+  }
+
+  // ---------- Mode Baisse (partie C) ----------
+  function majBaisse() {
+    const b = B();
+    $('v-v0').textContent = euros(b.v0).replace(',00', ''); $('v-bt').textContent = '− ' + b.t + ' %'; $('v-bN').textContent = b.N + ' ans';
+    $('r-n').max = b.N - 1; if (+$('r-n').value > b.N - 1) $('r-n').value = b.N - 1;
+    const n = +$('r-n').value, q = 1 - b.t / 100;
+    const v = []; for (let k = 0; k <= b.N; k++) v.push(vehicule(b, k));
+    const seuil = $('b-seuil').checked ? { valeur: b.v0 / 2, texte: `moitié du prix neuf : ${euros(b.v0 / 2)}` } : null;
+    dessiner({ series: [{ couleur: couleur('--v'), forme: 'rond', valeurs: v }], N: b.N, n, seuil, depuisZero: true });
+    $('legende').innerHTML = `<span class="vv">● Valeur du véhicule v<sub>n</sub></span> : baisse de ${b.t} % par an`;
+    $('v-n').textContent = `${n} → ${n + 1}`;
+    $('passage').innerHTML = `<span class="vv">Véhicule</span><span>${euros(vehicule(b, n))} <span class="fleche vv">× ${nbL(q, 4)}</span> ${euros(vehicule(b, n + 1))}</span>
+      <span></span><span class="aide">Perte de l’année : ${euros(vehicule(b, n) - vehicule(b, n + 1))} — elle n’est pas la même chaque année.</span>`;
+    $('b-table').hidden = !$('b-tableau').checked;
+    if ($('b-tableau').checked) {
+      let html = '<table><tr><th>n</th><th class="vv">v<sub>n</sub> (€)</th><th>perte dans l’année</th><th>quotient v<sub>n</sub> ÷ v<sub>n−1</sub></th></tr>';
+      for (let k = 0; k <= b.N; k++) html += `<tr${k === n ? ' class="choisie"' : ''}><td>${k}</td><td>${nb(v[k])}</td><td>${k ? '− ' + nb(v[k - 1] - v[k]) : '—'}</td><td>${k ? nbL(arrondi(v[k]) / arrondi(v[k - 1]), 4) : '—'}</td></tr>`;
+      $('b-table').innerHTML = html + '</table>';
+    }
+    $('b-info').hidden = !$('b-seuil').checked;
+    if ($('b-seuil').checked) {
+      const k = anneeSousSeuil(b);
+      $('b-info').innerHTML = k != null && k <= b.N
+        ? `La valeur passe <b>sous ${euros(b.v0 / 2)}</b> pendant l’année <b>n = ${k}</b> : v<sub>${k - 1}</sub> ≈ ${euros(vehicule(b, k - 1))} et v<sub>${k}</sub> ≈ ${euros(vehicule(b, k))}.`
+        : `Pas encore sous la moitié au bout de ${b.N} ans : augmente la durée.`;
+    }
+    $('b-formule').hidden = !$('b-formules').checked;
+    if ($('b-formules').checked) {
+      $('b-formule').innerHTML = `Baisse de ${b.t} % → on <b>multiplie</b> par q = 1 − ${b.t}/100 = <b>${nbL(q, 4)}</b> chaque année.<br>`
+        + `v<sub>n+1</sub> = v<sub>n</sub> × ${nbL(q, 4)} ; v<sub>n</sub> = ${b.v0} × ${nbL(q, 4)}<sup>n</sup><br>q &lt; 1 : la suite est <b>décroissante</b>.`;
+    }
+  }
+
+  // ---------- Défis ----------
+  const hasard = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const parmi = (t) => t[Math.floor(Math.random() * t.length)];
+  const melanger = (t) => t.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const GENERATEURS = [
+    () => { const t = parmi([2, 3, 4, 6, 8, 12, 15, 20]); return { texte: `Une quantité <b>augmente de ${t} %</b> chaque année. Par quel nombre q la multiplie-t-on chaque année ?`, rep: 1 + t / 100, tol: 1e-9, indice: 'Hausse de t % : q = 1 + t ÷ 100.', corr: `q = 1 + ${t} ÷ 100 = ${nbL(1 + t / 100)}` }; },
+    () => { const t = parmi([2, 5, 8, 10, 15, 20, 25, 30]); return { texte: `Une valeur <b>baisse de ${t} %</b> chaque année. Par quel nombre q la multiplie-t-on chaque année ?`, rep: 1 - t / 100, tol: 1e-9, indice: 'Baisse de t % : q = 1 − t ÷ 100.', corr: `q = 1 − ${t} ÷ 100 = ${nbL(1 - t / 100)}` }; },
+    () => { const u0 = parmi([800, 1200, 1500, 2000, 2500, 3000]), t = parmi([2, 3, 4, 5, 6]), k = hasard(2, 4), q = 1 + t / 100, v = arrondi(u0 * q ** k);
+      return { texte: `On place <b>${u0} €</b> à <b>${t} %</b> par an. Quelle est la valeur après <b>${k} ans</b> ? (au centime)`, rep: v, tol: 0.011, unite: '€', indice: `Multiplie ${k} fois par ${nbL(q)} : ${u0} × ${nbL(q)}^${k}.`, corr: `${u0} × ${nbL(q)}<sup>${k}</sup> ≈ ${euros(v)}` }; },
+    () => { const u0 = parmi([100, 200, 500, 1000, 4000]), q = parmi([1.1, 1.2, 1.5, 2, 3, 0.5, 0.8, 0.9]), k = hasard(8, 15), v = arrondi(u0 * q ** k);
+      return { texte: `u<sub>0</sub> = ${u0} et u<sub>n</sub> = ${u0} × ${nbL(q)}<sup>n</sup>. Calcule <b>u<sub>${k}</sub></b> (au centième).`, rep: v, tol: Math.max(0.011, Math.abs(v) * 1e-6), indice: 'Utilise la touche puissance de la calculatrice (^ ou x^y).', corr: `u<sub>${k}</sub> = ${u0} × ${nbL(q)}<sup>${k}</sup> ≈ ${nb(v)}` }; },
+    () => { const geo = Math.random() < 0.5, u0 = parmi([2, 3, 5, 10, 20]); const termes = [];
+      if (geo) { const q = parmi([2, 3, 1.5]); for (let k = 0; k < 4; k++) termes.push(u0 * q ** k); } else { const r = parmi([3, 4, 5, 10, 15]); for (let k = 0; k < 4; k++) termes.push(u0 + r * k); }
+      return { texte: `Voici les premiers termes d’une suite : <b>${termes.map((x) => nbL(x)).join(' ; ')}</b>. Est-elle arithmétique ou géométrique ?`, choix: ['arithmétique', 'géométrique'], rep: geo ? 'géométrique' : 'arithmétique', indice: 'Calcule les écarts (soustraction) puis les quotients (division) entre deux termes qui se suivent : lequel est constant ?',
+        corr: geo ? `Les quotients sont constants (${nbL(termes[1] / termes[0])}) : suite géométrique.` : `Les écarts sont constants (+${termes[1] - termes[0]}) : suite arithmétique.` }; },
+    () => { const q = parmi([1.03, 1.2, 2, 0.95, 0.7, 0.5, 1.001, 0.99]);
+      return { texte: `Une suite géométrique a pour premier terme u<sub>0</sub> = 500 et pour raison q = ${nbL(q)}. Est-elle croissante ou décroissante ?`, choix: ['croissante', 'décroissante'], rep: q > 1 ? 'croissante' : 'décroissante', indice: 'Compare q à 1 : multiplier par un nombre plus grand que 1 fait-il grandir ou diminuer ?', corr: q > 1 ? `q = ${nbL(q)} > 1 : la suite est croissante.` : `0 < q = ${nbL(q)} < 1 : la suite est décroissante.` }; },
+    () => { const u1 = parmi([200, 400, 500, 800, 1000]), q = parmi([1.02, 1.04, 1.05, 1.1, 0.9, 0.8, 1.25]), u2 = arrondi(u1 * q);
+      return { texte: `Dans une suite géométrique, u<sub>1</sub> = ${nbL(u1)} et u<sub>2</sub> = ${nbL(u2)}. Quelle est sa raison q ?`, rep: q, tol: 1e-6, indice: 'q = u₂ ÷ u₁.', corr: `q = ${nbL(u2)} ÷ ${nbL(u1)} = ${nbL(q)}` }; },
+    () => { const v0 = parmi([10000, 12000, 20000, 24000]), t = parmi([10, 15, 20, 25]), b = { v0, t }; const k = anneeSousSeuil(b);
+      return { texte: `Une machine coûte ${v0.toLocaleString('fr-FR')} € et perd <b>${t} %</b> de sa valeur chaque année. Au bout de combien d’années sa valeur passe-t-elle <b>sous la moitié</b> de son prix ?`, rep: k, tol: 0, indice: `Calcule ${v0} × ${nbL(1 - t / 100)}^n pour n = 1, 2, 3… et compare à ${(v0 / 2).toLocaleString('fr-FR')}.`, corr: `v<sub>${k - 1}</sub> ≈ ${euros(vehicule(b, k - 1))} et v<sub>${k}</sub> ≈ ${euros(vehicule(b, k))} < ${euros(v0 / 2)} : au bout de ${k} ans.` }; },
+    () => { const u0 = parmi([1000, 2000, 5000]), t = parmi([3, 4, 5, 8, 10]), p = { u0, t }; let k = 0; while (u0 * (1 + t / 100) ** k < 2 * u0) k++;
+      return { texte: `On place ${u0.toLocaleString('fr-FR')} € à <b>${t} %</b> par an. Au bout de combien d’années la somme a-t-elle <b>doublé</b> (au moins ${(2 * u0).toLocaleString('fr-FR')} €) ?`, rep: k, tol: 0, indice: `Calcule ${u0} × ${nbL(1 + t / 100)}^n en augmentant n jusqu’à dépasser ${2 * u0}.`, corr: `Après ${k - 1} ans : ${euros(u0 * (1 + t / 100) ** (k - 1))} ; après ${k} ans : ${euros(u0 * (1 + t / 100) ** k)}. Il faut ${k} ans.` }; },
+  ];
+  function nouveauDefi() {
+    if (etat.score[1] >= 10) { etat.score = [0, 0]; }
+    const g = GENERATEURS[(etat.dernier = (etat.dernier == null ? hasard(0, GENERATEURS.length - 1) : (etat.dernier + hasard(1, GENERATEURS.length - 1)) % GENERATEURS.length))];
+    etat.defi = { ...g(), repondu: false, pris: null };
+    $('consigne').innerHTML = etat.defi.texte;
+    if (etat.defi.choix) {
+      $('reponse-zone').innerHTML = `<div class="choix">${melanger(etat.defi.choix).map((c) => `<button type="button" data-choix="${c}">${c}</button>`).join('')}</div>`;
+    } else {
+      $('reponse-zone').innerHTML = `<input type="text" id="saisie" inputmode="decimal" autocomplete="off" placeholder="ta réponse"> ${etat.defi.unite || ''}`;
+      setTimeout(() => $('saisie') && $('saisie').focus(), 0);
+    }
+    $('retour').className = 'retour'; $('retour').innerHTML = '';
+    majScore();
+  }
+  function majScore() { $('score').textContent = `— ${etat.score[0]} / ${etat.score[1]}${etat.score[1] >= 10 ? ' (série terminée)' : ''}`; }
+  function lireNombre(t) { const s = String(t || '').replace(/\s|€/g, '').replace(',', '.'); return s && isFinite(+s) ? +s : NaN; }
+  function verifier() {
+    const d = etat.defi; if (!d || d.repondu) return;
+    let juste;
+    if (d.choix) { if (!d.pris) return; juste = d.pris === d.rep; }
+    else { const v = lireNombre($('saisie').value); if (isNaN(v)) { $('retour').className = 'retour ko'; $('retour').textContent = 'Écris un nombre (avec une virgule si besoin).'; return; } juste = Math.abs(v - d.rep) <= d.tol + 1e-9; }
+    d.repondu = true; etat.score[0] += juste ? 1 : 0; etat.score[1] += 1;
+    $('retour').className = 'retour ' + (juste ? 'ok' : 'ko');
+    $('retour').innerHTML = (juste ? '✅ Bravo ! ' : '❌ Pas tout à fait. ') + d.corr
+      + (etat.score[1] >= 10 ? `<br><b>Série terminée : ${etat.score[0]} / 10.</b> ${etat.score[0] >= 8 ? '🏆 Objectif atteint !' : 'Objectif : 8 / 10. Clique sur « Défi suivant » pour recommencer une série.'}` : '');
+    majScore();
+  }
+  $('reponse-zone').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-choix]'); if (!b || !etat.defi || etat.defi.repondu) return;
+    etat.defi.pris = b.dataset.choix; document.querySelectorAll('[data-choix]').forEach((x) => x.classList.toggle('pris', x === b));
+  });
+  $('reponse-zone').addEventListener('keydown', (e) => { if (e.key === 'Enter') verifier(); });
+  $('verifier').addEventListener('click', verifier);
+  $('suivant').addEventListener('click', nouveauDefi);
+  $('indice').addEventListener('click', () => { if (!etat.defi) return; if (etat.defi.repondu) return; $('retour').className = 'retour indice'; $('retour').innerHTML = '💡 ' + etat.defi.indice; });
+
+  // ---------- Modes ----------
+  function majTout() { if (etat.mode === 'baisse') majBaisse(); else majPlacements(); }
+  function changerMode(m) {
+    etat.mode = m;
+    ['placements', 'baisse', 'defis'].forEach((x) => { $('m-' + x).classList.toggle('actif', x === m); });
+    $('panneau-placements').hidden = m !== 'placements'; $('panneau-baisse').hidden = m !== 'baisse'; $('panneau-defis').hidden = m !== 'defis';
+    $('titre-graphe').textContent = m === 'baisse' ? 'Valeur du véhicule selon le nombre d’années n' : 'Valeur du placement selon le nombre d’années n';
+    if (m === 'defis' && !etat.defi) nouveauDefi();
+    majTout();
+  }
+  $('m-placements').addEventListener('click', () => changerMode('placements'));
+  $('m-baisse').addEventListener('click', () => changerMode('baisse'));
+  $('m-defis').addEventListener('click', () => changerMode('defis'));
+  document.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { if (i.id !== 'saisie') majTout(); }));
+  $('p-defaut').addEventListener('click', () => { $('p-u0').value = 1000; $('p-r').value = 50; $('p-t').value = 5; $('p-N').value = 10; majTout(); });
+  $('b-defaut').addEventListener('click', () => { $('b-v0').value = 15000; $('b-t').value = 10; $('b-N').value = 10; majTout(); });
+  window.addEventListener('resize', majTout);
+  majTout();
+})();
+</script>
+</body>
+</html>
