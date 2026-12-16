@@ -309,3 +309,17 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin: 6p
 .histo-jour { margin: 14px 0 4px; text-transform: capitalize; font-size: 15px; }
 .journal-seance.histo li.ok { color: #15803d; }
 .journal-seance.histo li.attention { color: #b45309; }
+
+/* Banque › 👁 Exemples : chaque question tirée plusieurs fois */
+.exemples-tete { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.exemples-tete .espace, .exemple-num .espace { flex: 1; }
+.exemples-liste { display: grid; gap: 10px; }
+.exemple-q { border: 1px solid var(--bord); border-radius: 10px; padding: 8px 12px; background: var(--surface); }
+.exemple-q.en-erreur { border-color: #f87171; background: #fef2f2; }
+.exemple-num { display: flex; align-items: center; font-weight: 700; font-size: 13px; color: var(--texte-doux); }
+.exemple-tirage { padding: 6px 0; border-top: 1px dashed var(--bord); }
+.exemple-tirage:first-of-type { border-top: 0; }
+.exemple-choix { margin: 4px 0 0 8px; }
+.exemple-reponse { margin-top: 3px; color: #15803d; }
+.exemple-tirage details summary { cursor: pointer; font-size: 13px; color: var(--texte-doux); }
+.exemple-erreur { color: #b91c1c; font-weight: 600; margin: 4px 0; }

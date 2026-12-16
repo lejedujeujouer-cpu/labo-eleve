@@ -2,6 +2,13 @@
 // Accepte : nombres (virgule ou point), + − × ÷ * / ^, parenthèses, variables (a, b…), π, et les fonctions
 // racine / sqrt, abs, arrondi(x ; n) / round, cos, sin, tan (en degrés).
 (function (racine) {
+  // Arrondi comme en classe : 40,35 au dixième → 40,4 ; −2,5 à l'unité → −3.
+  // 40,35 × 10 donne 403,49999999999994 pour l'ordinateur : on corrige ce reste avant d'arrondir.
+  function arrondir(x, n = 0) {
+    const k = 10 ** Math.round(n);
+    const y = Number((Math.abs(x) * k).toPrecision(15));
+    return (Math.sign(x) * Math.round(y)) / k;
+  }
   function evaluer(texte, variables = {}) {
     const s = String(texte || '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/√/g, 'racine').replace(/π/g, 'pi').replace(/,/g, '.').replace(/;/g, ',').replace(/\s+/g, '');
     let i = 0;
@@ -16,7 +23,7 @@
     function nom() { const m = /^[a-zA-Zé_][a-zA-Zé_0-9]*/.exec(s.slice(i)); i += m[0].length; return m[0].toLowerCase(); }
     const FONCTIONS = {
       racine: (x) => (x < 0 ? erreur('Racine d\'un nombre négatif') : Math.sqrt(x)), sqrt: (x) => (x < 0 ? erreur('Racine d\'un nombre négatif') : Math.sqrt(x)),
-      abs: Math.abs, arrondi: (x, n = 0) => Math.round(x * 10 ** n) / 10 ** n, round: (x, n = 0) => Math.round(x * 10 ** n) / 10 ** n,
+      abs: Math.abs, arrondi: arrondir, round: arrondir,
       cos: (x) => Math.cos((x * Math.PI) / 180), sin: (x) => Math.sin((x * Math.PI) / 180), tan: (x) => Math.tan((x * Math.PI) / 180),
     };
     function primaire() {

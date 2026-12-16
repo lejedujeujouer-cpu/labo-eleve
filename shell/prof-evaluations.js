@@ -67,10 +67,10 @@
           </aside>
           <section class="banque-contenu">
             ${courant ? `<div class="banque-tete"><h3>📁 ${e$(courant)}</h3><span class="espace"></span><button class="lien" data-renommer>Renommer</button><button class="lien danger" data-suppr-chapitre>Supprimer</button></div>
-              <div class="banque-partie"><div class="banque-partie-tete"><h4>📖 Cours <span class="note-prof" style="display:inline">· ${cours.length} question(s)</span></h4><span class="espace"></span><button class="principal petit" data-ajout="cours">➕ Question de cours</button></div>
+              <div class="banque-partie"><div class="banque-partie-tete"><h4>📖 Cours <span class="note-prof" style="display:inline">· ${cours.length} question(s)</span></h4><span class="espace"></span>${cours.length ? '<button class="lien" data-exemples-cours title="Voir chaque question comme un élève (réponses mélangées)">👁 Exemples</button>' : ''}<button class="principal petit" data-ajout="cours">➕ Question de cours</button></div>
                 ${cours.map(ligneQ).join('') || '<p class="note-prof">Pas encore de question de cours.</p>'}</div>
               <div class="banque-partie"><div class="banque-partie-tete"><h4>🔢 Automatismes <span class="note-prof" style="display:inline">· ${autos.length}</span></h4><span class="espace"></span><button class="principal petit" data-nouvel-auto>➕ Nouvel automatisme</button></div>
-                ${autos.map((a) => { const l = deChap.filter((q) => q.partie === 'automatisme' && q.notion === a); return `<div class="banque-auto"><div class="banque-auto-tete"><b>⚙️ ${e$(a)}</b> <span class="note-prof" style="display:inline">· ${l.length} question(s)</span><span class="espace"></span><button class="secondaire petit" data-ajout="automatisme" data-auto="${e$(a)}">➕ Question</button></div>${l.map(ligneQ).join('')}</div>`; }).join('')
+                ${autos.map((a) => { const l = deChap.filter((q) => q.partie === 'automatisme' && q.notion === a); return `<div class="banque-auto"><div class="banque-auto-tete"><b>⚙️ ${e$(a)}</b> <span class="note-prof" style="display:inline">· ${l.length} question(s)</span><span class="espace"></span><button class="lien" data-exemples-auto="${e$(a)}" title="Voir chaque question avec des nombres tirés au hasard, comme un élève">👁 Exemples</button><button class="secondaire petit" data-ajout="automatisme" data-auto="${e$(a)}">➕ Question</button></div>${l.map(ligneQ).join('')}</div>`; }).join('')
                   || '<p class="note-prof">Pas encore d\'automatisme. Un automatisme (ex. « Coefficient multiplicateur ») regroupe ses propres questions.</p>'}</div>`
               : '<p class="prof-vide">Crée un premier chapitre (« ＋ Nouveau chapitre »), importe un fichier, ou ajoute des exemples.</p>'}
           </section>
@@ -107,11 +107,38 @@
       });
       zone.querySelector('[data-modele]').addEventListener('click', async () => { const r = await E.exporterExcel(true); if (!r.annule && verifier(r)) toast('Modèle enregistré', r.fichier, 'info'); });
       zone.querySelector('[data-exporter]').addEventListener('click', async () => { const r = await E.exporterExcel(false); if (!r.annule && verifier(r)) toast('Banque exportée', `${r.nombre} question(s) dans ${r.fichier}`, 'info'); });
+      zone.querySelectorAll('[data-exemples-auto]').forEach((b) => b.addEventListener('click', () => voirExemples(`⚙️ ${b.dataset.exemplesAuto}`, deChap.filter((q) => q.partie === 'automatisme' && q.notion === b.dataset.exemplesAuto))));
+      zone.querySelector('[data-exemples-cours]')?.addEventListener('click', () => voirExemples(`📖 Cours · ${courant}`, cours));
       zone.querySelectorAll('[data-modifier]').forEach((b) => b.addEventListener('click', () => editer(qs.find((q) => q.id === b.dataset.modifier))));
       zone.querySelectorAll('[data-supprimer]').forEach((b) => b.addEventListener('click', async () => {
         const q = qs.find((x) => x.id === b.dataset.supprimer);
         if (q && confirm(`Supprimer cette question ?\n\n${q.enonce}`) && verifier(await E.supprimerQuestion(q.id))) liste();
       }));
+    }
+
+    // Vérifier une liste de questions : chacune tirée plusieurs fois, avec de nouveaux nombres, comme pour un élève.
+    function voirExemples(titre, liste) {
+      const NB = 3;
+      const dlg = fenetre(`👁 Exemples — ${titre}`, `<div class="exemples-tete"><p class="note-prof">Chaque question est tirée ${NB} fois, avec des nombres différents, exactement comme pour un élève. Vérifie l'énoncé, la réponse attendue et l'explication.</p><span class="espace"></span><button class="principal" data-retirer>🎲 Nouveaux nombres</button></div><div class="exemples-liste"></div>`, { large: true });
+      const zoneEx = dlg.querySelector('.exemples-liste');
+      async function tirer() {
+        zoneEx.innerHTML = '<p class="note-prof">Tirage…</p>';
+        const blocs = [];
+        for (const [i, q] of liste.entries()) {
+          const essais = [];
+          for (let k = 0; k < (q.type === 'qcm' ? 1 : NB); k++) essais.push(await E.apercu(q));
+          const erreur = essais.find((r) => !r.ok);
+          blocs.push(`<div class="exemple-q${erreur ? ' en-erreur' : ''}"><div class="exemple-num">Question ${i + 1}<span class="espace"></span><button class="lien" data-modifier-ex="${e$(q.id)}">Modifier</button></div>
+            ${erreur ? `<p class="exemple-erreur">⚠ ${e$(erreur.message)}</p><p class="note-prof">Modèle : ${e$(q.enonce)}</p>`
+              : essais.map((r) => `<div class="exemple-tirage">${r.image ? `<img class="eval-mini" data-image="${e$(r.image)}" alt="">` : ''}<div>${tm(r.enonce)}</div>${r.choix ? `<div class="exemple-choix">${r.choix.map((c) => '• ' + tm(c)).join('<br>')}</div>` : ''}
+                <div class="exemple-reponse">✅ Réponse attendue : <b>${tm(r.attendu)}</b></div>${r.explication ? `<details><summary>Explication</summary><div class="explication-prof">${window.Equations ? window.Equations.etapesHtml(r.explication) : e$(r.explication)}</div></details>` : ''}</div>`).join('')}</div>`);
+        }
+        zoneEx.innerHTML = blocs.join('') || '<p class="note-prof">Aucune question.</p>';
+        remplirImages(zoneEx);
+        zoneEx.querySelectorAll('[data-modifier-ex]').forEach((b) => b.addEventListener('click', () => { dlg.close(); editer(qs.find((x) => x.id === b.dataset.modifierEx)); }));
+      }
+      dlg.querySelector('[data-retirer]').addEventListener('click', tirer);
+      tirer();
     }
 
     // Formulaire d'une question (cours ou automatisme ; QCM ou nombre ; image facultative)

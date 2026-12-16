@@ -945,17 +945,11 @@ $('#btn-valider-code').addEventListener('click', async () => {
   toast('Code enseignant modifié', 'Utilise le nouveau code dès maintenant.', 'info');
 });
 
-// Alerte quand l'élève revient après être sorti
-let minuterieAlerte = null;
+// Sortie de l'application : plus de fenêtre d'alerte pour l'élève (demande de l'enseignant).
+// La sortie reste notée et envoyée au professeur (suivi de la classe) ; ici on met seulement le compteur à jour.
 api.classe.surSortie((ev) => {
   etat.classe.sorties = ev.total;
   afficherEtatClasse();
-  $('#alerte-texte').textContent = `Sortie à ${new Date(ev.a).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}, pendant ${dureeTexte(ev.dureeMs)}.`;
-  $('#alerte-sortie').hidden = false;
-  const bouton = $('#btn-alerte-ok');
-  bouton.disabled = true;
-  clearTimeout(minuterieAlerte);
-  minuterieAlerte = setTimeout(() => { bouton.disabled = false; bouton.focus(); }, 3000);
 });
 $('#btn-alerte-ok').addEventListener('click', () => { $('#alerte-sortie').hidden = true; });
 
