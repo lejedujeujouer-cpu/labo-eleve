@@ -397,10 +397,10 @@
         <button class="principal" id="eval-nouvelle">➕ Nouvelle évaluation</button>
         <button class="secondaire" id="eval-analyse" title="Notions et questions les moins réussies, erreurs les plus fréquentes, élèves à aider">📊 Analyse des erreurs</button>
       </div>
-      <div class="entr-bloc"><div><b>🏋️ Entraînement des élèves</b><div class="note-prof" style="margin:2px 0 0">Les élèves s’entraînent sur les chapitres et automatismes de ta banque, et sur tes modules d’exercices (avec ta correction). Ça ne compte pas dans les notes.</div></div>
+      <div class="entr-bloc"><div><b>🏋️ Entraînement des élèves</b><div class="note-prof" style="margin:2px 0 0">Dans « Je me teste », les élèves voient tes dossiers : leçon, automatismes, petits exercices et exercices type CCF. Ça ne compte pas dans les notes.</div><div class="entr-dossiers" id="entr-dossiers"></div></div>
         <span class="espace"></span>
         <button class="secondaire" id="entr-modules" title="Fiches d'exercices par chapitre et notion, avec ta correction">🧩 Modules d’exercices</button>
-        <button class="principal" id="entr-ouvrir" title="Ce que cette classe peut travailler en entraînement">⚙️ Ouvrir à la classe</button>
+        <button class="principal" id="entr-ouvrir" title="Les dossiers que voient les élèves dans « Je me teste », et la rubrique Automatismes">⚙️ Paramètres</button>
         <button class="secondaire" id="entr-suivi" title="Ce que chaque élève a travaillé">📊 Suivi</button>
       </div>
       ${rl.evaluations.length ? `<div class="elements">${rl.evaluations.map((ev) => `<div class="element">
@@ -421,7 +421,13 @@
     zone.querySelectorAll('[data-rendre-ex]').forEach((b) => b.addEventListener('click', () => rendreExercice(b.dataset.rendreEx)));
     zone.querySelector('#eval-analyse').addEventListener('click', () => ouvrirAnalyse(c));
     zone.querySelector('#entr-modules').addEventListener('click', () => gererModules());
-    zone.querySelector('#entr-ouvrir').addEventListener('click', () => ouvrirEntrainement(c));
+    zone.querySelector('#entr-ouvrir').addEventListener('click', () => ouvrirEntrainement(c, montrerDossiers));
+    async function montrerDossiers() {
+      const r = await E.entrOuverture(c.id), el = zone.querySelector('#entr-dossiers'); if (!el || !r.ok) return;
+      const o = r.ouverture;
+      el.innerHTML = o.dossiers.map((d) => '<span class="entr-dossier-puce" title="Visible par les élèves">📁 ' + e$(d.nom) + '</span>').join('') + (o.automatismes.length ? '<span class="entr-dossier-puce autos">⚙️ Automatismes (' + o.automatismes.length + ')</span>' : '') || '<span class="note-prof" style="margin:0">Aucun dossier visible pour l’instant : clique sur ⚙️ Paramètres.</span>';
+    }
+    montrerDossiers();
     zone.querySelector('#entr-suivi').addEventListener('click', () => suiviEntrainement(c));
     zone.querySelectorAll('[data-analyse]').forEach((b) => b.addEventListener('click', () => ouvrirAnalyse(c, b.dataset.analyse, b.dataset.titre)));
     zone.querySelectorAll('[data-modifier]').forEach((b) => b.addEventListener('click', () => { const ev = rl.evaluations.find((x) => x.id === b.dataset.modifier); if (ev.modele === 'exercice') editerExercice(ev, recharger); else editerEvaluation(ev, recharger); }));
@@ -529,28 +535,89 @@
     liste();
   }
 
-  async function ouvrirEntrainement(c) {
+  // ⚙️ Paramètres de l'entraînement d'une classe :
+  //   - les dossiers que voient les élèves dans « Je me teste » (chacun : leçon, automatismes liés, petits exercices, type CCF) ;
+  //   - les automatismes de la rubrique « Automatismes » (que l'élève mélange comme il veut).
+  async function ouvrirEntrainement(c, apres) {
     const [ro, rb] = await Promise.all([E.entrOuverture(c.id), E.banque()]);
     if (!verifier(ro) || !verifier(rb)) return;
-    const o = ro.ouverture, qs = rb.questions;
-    const chaps = [...new Set([...qs.map((q) => q.chapitre), ...ro.modules.map((m) => m.chapitre)])].sort(parNom);
-    const dlg = fenetre(`🏋️ Entraînement ouvert à ${c.nom}`, `<form class="eval-form" id="form-entr">
-      <p class="note-prof">Coche ce que les élèves de cette classe peuvent travailler (par exemple les chapitres de la prochaine évaluation). Les questions de la banque sont corrigées tout de suite, avec ton explication ; elles sont copiées pour la classe avec leurs réponses.</p>
-      ${chaps.map((ch) => { const cours = qs.filter((q) => q.chapitre === ch && q.partie === 'cours'), autos = [...new Set(qs.filter((q) => q.chapitre === ch && q.partie === 'automatisme').map((q) => q.notion))].sort(parNom), mods = ro.modules.filter((m) => m.chapitre === ch);
-        return `<fieldset class="eval-partie"><legend>📁 ${e$(ch)}</legend><div class="eval-notions">
-          ${cours.length ? `<label><input type="checkbox" name="cle" value="${e$(ch + ' › cours')}" ${o.cles.includes(ch + ' › cours') ? 'checked' : ''}> 📖 Cours (${cours.length} question${cours.length > 1 ? 's' : ''})</label>` : ''}
-          ${autos.map((n) => `<label><input type="checkbox" name="cle" value="${e$(ch + ' › ' + n)}" ${o.cles.includes(ch + ' › ' + n) ? 'checked' : ''}> ⚙️ ${e$(n)} (${qs.filter((q) => q.chapitre === ch && q.notion === n && q.partie === 'automatisme').length})</label>`).join('')}
-          ${mods.map((m) => `<label><input type="checkbox" name="mod" value="${e$(m.id)}" ${o.modules.includes(m.id) ? 'checked' : ''} ${m.questions ? '' : 'disabled'}> 🧩 ${e$(m.titre)} ${m.questions ? `(${m.questions} question${m.questions > 1 ? 's' : ''})` : '<span class="ko">(questions pas encore placées)</span>'}</label>`).join('')}
-        </div></fieldset>`; }).join('') || '<p class="prof-vide">Ta banque est vide et tu n’as pas encore de module d’exercices.</p>'}
-      <p class="erreur" id="entr-erreur"></p>
-      <div class="rangee"><span class="espace"></span><button class="principal">Enregistrer pour la classe</button></div></form>`, { large: true });
-    const fe = dlg.querySelector('#form-entr');
-    fe.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const x = await E.entrOuvrir(c.id, { cles: [...fe.querySelectorAll('[name=cle]:checked')].map((i) => i.value), modules: [...fe.querySelectorAll('[name=mod]:checked')].map((i) => i.value) });
-      if (!x.ok) { fe.querySelector('#entr-erreur').textContent = x.message; return; }
-      dlg.close(); toast('Entraînement mis à jour', `${x.questions} question(s) de la banque et ${x.modules} module(s) ouverts à ${c.nom}.`, 'info');
-    });
+    const qs = rb.questions, modules = ro.modules;
+    const o = { dossiers: ro.ouverture.dossiers.map((d) => ({ ...d })), automatismes: [...ro.ouverture.automatismes] };
+    const chaps = [...new Set(qs.map((q) => q.chapitre))].sort(parNom);
+    const nbCours = (ch) => qs.filter((q) => q.chapitre === ch && q.partie === 'cours').length;
+    const autosDe = (ch) => [...new Set(qs.filter((q) => q.chapitre === ch && q.partie !== 'cours').map((q) => q.notion))].sort(parNom).map((n) => ({ cle: ch + ' › ' + n, notion: n, n: qs.filter((q) => q.chapitre === ch && q.notion === n && q.partie !== 'cours').length }));
+    const chapsCours = chaps.filter(nbCours), chapsAutos = chaps.filter((ch) => autosDe(ch).length);
+    const pl = (n, mot) => n + ' ' + mot + (n > 1 ? 's' : '');
+    const resume = (d) => [d.lecon.length && '📖 leçon', d.autos.length && '⚙️ ' + pl(d.autos.length, 'automatisme'), d.exercices.length && '🧩 ' + pl(d.exercices.length, 'exercice'), d.ccf.length && '🎓 ' + pl(d.ccf.length, 'sujet') + ' type CCF'].filter(Boolean).join(' · ') || '<span class="ko">vide</span>';
+    // cases d'automatismes regroupées par chapitre (repliées sauf si quelque chose est coché)
+    const casesAutos = (nom, coches, ouverts = []) => chapsAutos.map((ch) => { const l = autosDe(ch), n = l.filter((a) => coches.includes(a.cle)).length;
+      return '<details class="entr-param-chap" ' + (n || ouverts.includes(ch) ? 'open' : '') + '><summary><b>' + e$(ch) + '</b> <span class="note-prof" style="display:inline">' + (n ? n + ' / ' + l.length + ' coché' + (n > 1 ? 's' : '') : l.length + ' automatisme' + (l.length > 1 ? 's' : '')) + '</span> <button type="button" class="lien-petit" data-tout="' + e$(ch) + '">tout cocher</button></summary><div class="eval-notions">'
+        + l.map((a) => '<label><input type="checkbox" name="' + nom + '" value="' + e$(a.cle) + '" data-ch="' + e$(ch) + '" ' + (coches.includes(a.cle) ? 'checked' : '') + '> ⚙️ ' + e$(a.notion) + ' (' + a.n + ')</label>').join('') + '</div></details>'; }).join('') || '<p class="prof-vide">Pas encore d’automatisme dans ta banque.</p>';
+    const casesModules = (nom, coches) => modules.length ? '<div class="eval-notions">' + modules.slice().sort((x, y) => parNom(x.chapitre + x.titre, y.chapitre + y.titre)).map((m) => '<label title="' + e$(m.chapitre) + '"><input type="checkbox" name="' + nom + '" value="' + e$(m.id) + '" ' + (coches.includes(m.id) ? 'checked' : '') + ' ' + (m.questions ? '' : 'disabled') + '> 🧩 ' + e$(m.titre) + ' ' + (m.questions ? '<span class="note-prof" style="display:inline">(' + e$(m.chapitre) + ')</span>' : '<span class="ko">(questions pas encore placées)</span>') + '</label>').join('') + '</div>'
+      : '<p class="note-prof">Aucun module pour l’instant : crée-les avec <b>🧩 Modules d’exercices</b> (une fiche PDF + ta correction).</p>';
+    const brancherTout = (racine) => racine.querySelectorAll('[data-tout]').forEach((bt) => bt.addEventListener('click', (ev) => {
+      ev.preventDefault(); const cs = [...bt.closest('details').querySelectorAll('input[type=checkbox]')], tous = cs.every((x) => x.checked); cs.forEach((x) => { x.checked = !tous; });
+      bt.closest('details').open = true; }));
+
+    const dlg = fenetre('⚙️ Entraînement de ' + c.nom, '<div id="entr-param"></div>', { large: true });
+    const zone = dlg.querySelector('#entr-param');
+    const coches = (nom) => [...zone.querySelectorAll('[name="' + nom + '"]:checked')].map((i) => i.value);
+
+    function liste() {
+      zone.innerHTML = '<p class="note-prof">Ce que les élèves de <b>' + e$(c.nom) + '</b> voient dans <b>« Je me teste »</b> : tes <b>dossiers</b> (un par chapitre, par thème, par évaluation à venir…) et la rubrique <b>Automatismes</b>. Ça ne compte pas dans les notes.</p>'
+        + '<h3 class="eval-notion">📁 Dossiers visibles par les élèves</h3>'
+        + (o.dossiers.length ? '<div class="elements">' + o.dossiers.map((d, i) => '<div class="element"><span class="ic">📁</span><div style="min-width:0"><div class="nom-el">' + e$(d.nom) + '</div><div class="meta-el">' + resume(d) + '</div></div>'
+          + '<div class="actions-el"><button type="button" data-monter="' + i + '" ' + (i ? '' : 'disabled') + ' title="Monter">▲</button><button type="button" data-descendre="' + i + '" ' + (i < o.dossiers.length - 1 ? '' : 'disabled') + ' title="Descendre">▼</button><button type="button" data-modif="' + i + '">Modifier</button><button type="button" class="danger" data-suppr="' + i + '">Supprimer</button></div></div>').join('') + '</div>'
+          : '<p class="prof-vide">Aucun dossier : les élèves ne voient rien dans « Je me teste ».</p>')
+        + '<div class="rangee"><button type="button" class="secondaire" id="d-nouveau">➕ Nouveau dossier</button>'
+        + (chaps.length || modules.length ? '<select id="d-depuis"><option value="">➕ Dossier tout prêt depuis un chapitre de la banque…</option>' + [...new Set([...chaps, ...modules.map((m) => m.chapitre)])].sort(parNom).map((ch) => '<option>' + e$(ch) + '</option>').join('') + '</select>' : '') + '</div>'
+        + '<h3 class="eval-notion">⚙️ Rubrique « Automatismes »</h3><p class="note-prof">Les automatismes que l’élève peut choisir et mélanger dans une même série (bouton <b>Automatismes</b> sous les dossiers).</p>'
+        + '<div id="rubrique">' + casesAutos('rub', o.automatismes) + '</div>'
+        + '<p class="erreur" id="entr-erreur"></p><div class="rangee"><span class="note-prof" style="margin:0">Rien n’est envoyé aux élèves tant que tu n’as pas enregistré.</span><span class="espace"></span><button type="button" class="principal" id="d-enregistrer">💾 Enregistrer pour la classe</button></div>';
+      const lireRubrique = () => { o.automatismes = coches('rub'); };
+      zone.querySelectorAll('[name=rub]').forEach((x) => x.addEventListener('change', lireRubrique));
+      brancherTout(zone); zone.querySelectorAll('[data-tout]').forEach((bt) => bt.addEventListener('click', lireRubrique));
+      const echanger = (i, j) => { [o.dossiers[i], o.dossiers[j]] = [o.dossiers[j], o.dossiers[i]]; liste(); };
+      zone.querySelectorAll('[data-monter]').forEach((bt) => bt.addEventListener('click', () => echanger(+bt.dataset.monter, +bt.dataset.monter - 1)));
+      zone.querySelectorAll('[data-descendre]').forEach((bt) => bt.addEventListener('click', () => echanger(+bt.dataset.descendre, +bt.dataset.descendre + 1)));
+      zone.querySelectorAll('[data-modif]').forEach((bt) => bt.addEventListener('click', () => editer(+bt.dataset.modif)));
+      zone.querySelectorAll('[data-suppr]').forEach((bt) => bt.addEventListener('click', () => { const i = +bt.dataset.suppr; if (confirm('Retirer le dossier « ' + o.dossiers[i].nom + ' » ? (les questions et modules restent dans ta banque)')) { o.dossiers.splice(i, 1); liste(); } }));
+      zone.querySelector('#d-nouveau').addEventListener('click', () => { o.dossiers.push({ id: '', nom: '', lecon: [], autos: [], exercices: [], ccf: [] }); editer(o.dossiers.length - 1, true); });
+      zone.querySelector('#d-depuis')?.addEventListener('change', (ev) => {
+        const ch = ev.target.value; if (!ch) return;
+        o.dossiers.push({ id: '', nom: ch, lecon: nbCours(ch) ? [ch] : [], autos: autosDe(ch).map((a) => a.cle), exercices: modules.filter((m) => m.chapitre === ch && m.questions).map((m) => m.id), ccf: [] });
+        editer(o.dossiers.length - 1, true);
+      });
+      zone.querySelector('#d-enregistrer').addEventListener('click', async () => {
+        const x = await E.entrOuvrir(c.id, o);
+        if (!x.ok) { zone.querySelector('#entr-erreur').textContent = x.message; return; }
+        dlg.close(); toast('Entraînement mis à jour', pl(x.dossiers, 'dossier') + ', ' + x.questions + ' question(s) et ' + x.modules + ' module(s) pour ' + c.nom + '.', 'info');
+        if (apres) apres();
+      });
+    }
+
+    function editer(i, nouveau = false) {
+      const d = o.dossiers[i];
+      zone.innerHTML = '<form class="eval-form" id="form-dossier"><h3>' + (nouveau ? '➕ Nouveau dossier' : '📁 Modifier le dossier') + '</h3>'
+        + '<label>Nom du dossier (ce que voient les élèves) <input name="nom" value="' + e$(d.nom) + '" required maxlength="80" placeholder="ex. Chapitre 1 : Nombres et écritures"></label>'
+        + '<fieldset class="eval-partie"><legend>📖 Niveau 1 — Leçon (QCM de cours)</legend>' + (chapsCours.length ? '<div class="eval-notions">' + chapsCours.map((ch) => '<label><input type="checkbox" name="lecon" value="' + e$(ch) + '" ' + (d.lecon.includes(ch) ? 'checked' : '') + '> ' + e$(ch) + ' (' + nbCours(ch) + ')</label>').join('') + '</div>' : '<p class="note-prof">Pas encore de question de cours dans ta banque.</p>') + '</fieldset>'
+        + '<fieldset class="eval-partie"><legend>⚙️ Niveau 2 — Automatismes liés</legend>' + casesAutos('autos', d.autos, d.lecon) + '</fieldset>'
+        + '<fieldset class="eval-partie"><legend>🧩 Niveau 3 — Petits exercices</legend>' + casesModules('exercices', d.exercices) + '</fieldset>'
+        + '<fieldset class="eval-partie"><legend>🎓 Niveau 4 — Je me prépare au CCF (exercices type CCF)</legend>' + casesModules('ccf', d.ccf) + '</fieldset>'
+        + '<p class="erreur" id="d-erreur"></p><div class="rangee"><button type="button" class="secondaire" id="d-annuler">' + (nouveau ? 'Annuler' : '← Retour sans changer') + '</button><span class="espace"></span><button class="principal">✔ Valider ce dossier</button></div></form>';
+      brancherTout(zone);
+      zone.querySelector('#d-annuler').addEventListener('click', () => { if (nouveau) o.dossiers.splice(i, 1); liste(); });
+      zone.querySelector('#form-dossier').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const nom = zone.querySelector('[name=nom]').value.trim();
+        const x = { id: d.id, nom, lecon: coches('lecon'), autos: coches('autos'), exercices: coches('exercices'), ccf: coches('ccf') };
+        if (!nom) { zone.querySelector('#d-erreur').textContent = 'Donne un nom au dossier.'; return; }
+        if (!x.lecon.length && !x.autos.length && !x.exercices.length && !x.ccf.length) { zone.querySelector('#d-erreur').textContent = 'Coche au moins une chose à mettre dans ce dossier.'; return; }
+        o.dossiers[i] = x; liste();
+      });
+      zone.querySelector('[name=nom]').focus();
+    }
+    liste();
   }
 
   async function suiviEntrainement(c) {

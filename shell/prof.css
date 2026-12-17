@@ -337,3 +337,12 @@ details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin: 6p
 .raccourci-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .raccourci-txt b { font-size: 20px; }
 .raccourci-txt small { font-size: 13.5px; color: var(--texte-doux); line-height: 1.35; }
+/* Paramètres de l'entraînement : dossiers visibles par les élèves */
+.entr-dossiers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.entr-dossier-puce { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: #fff; border: 1px solid #bbf7d0; font-size: 12.5px; font-weight: 600; color: #166534; }
+.entr-dossier-puce.autos { border-color: #ddd6fe; color: #5b21b6; }
+.entr-param-chap { margin: 4px 0; }
+.entr-param-chap summary { cursor: pointer; padding: 3px 0; }
+.entr-param-chap .eval-notions { padding: 4px 0 4px 22px; }
+.lien-petit { background: none; border: none; padding: 0 4px; font-size: 12px; font-weight: 600; color: var(--accent, #4f46e5); cursor: pointer; text-decoration: underline; }
+#d-depuis { max-width: 420px; }

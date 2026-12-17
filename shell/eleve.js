@@ -249,7 +249,7 @@
   async function rafraichirMaClasse() {
     try { const r = await api.evaluations.mesEvaluations(); nbEvaluations = r.ok ? r.evaluations.length : 0; } catch { nbEvaluations = 0; }
     try { const n = api.evaluations.mesNotes ? await api.evaluations.mesNotes() : null; if (n && n.ok) nbEvaluations += Object.keys(n.periodes || {}).length; } catch { /* notes indisponibles */ } // notes montrées par le professeur
-    try { const x = api.evaluations.entrContenu ? await api.evaluations.entrContenu() : null; entrainementOuvert = !!(x && x.ok && x.chapitres.length); } catch { entrainementOuvert = false; } // entraînement ouvert par le professeur
+    try { const x = api.evaluations.entrContenu ? await api.evaluations.entrContenu() : null; entrainementOuvert = !!(x && x.ok && ((x.dossiers || x.chapitres || []).length || (x.rubrique || []).length)); } catch { entrainementOuvert = false; } // entraînement ouvert par le professeur
     const zone = $('#ma-classe');
     const enExamen = !!etat.classe?.examen;
     if (enExamen) etat.archive = null; // un examen l'emporte sur la consultation des années précédentes

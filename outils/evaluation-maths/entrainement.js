@@ -43,102 +43,93 @@
   const nomCourt = (c) => String(c).replace(/^\s*chapitre\s*[\d.]+\s*[:\-–]\s*/i, '');
   const numero = (c) => { const m = /^\s*chapitre\s*([\d.]+)/i.exec(c); return m ? m[1] : '📁'; };
 
-  // ---------- Accueil : « Je me teste » = les chapitres, et les automatismes à part ----------
+  // ---------- Accueil : « Je me teste » = les dossiers de l'enseignant, et la rubrique Automatismes ----------
+  const cleA = (a) => a.chapitre + ' › ' + a.notion;
+  const clesDossier = (d) => [...d.lecon.map((ch) => ch + ' › cours'), ...d.automatismes.map(cleA)];
   async function accueil() {
     if (!api || !api.entrContenu) return ecran('⚠️', 'Entraînement', 'Ouvre cet outil depuis Labo Élève.');
     const r = await api.entrContenu();
     if (!r.ok) return ecran('⚠️', 'Entraînement', echapper(r.message));
-    if (!r.chapitres.length) return ecran('🏋️', 'Entraînement', 'Ton professeur n’a encore rien ouvert à l’entraînement pour ta classe.');
+    if (!r.dossiers.length && !r.rubrique.length) return ecran('🏋️', 'Entraînement', 'Ton professeur n’a encore rien ouvert à l’entraînement pour ta classe.');
     contenu = r; retour = () => accueil();
-    const nbAutos = r.chapitres.reduce((t, c) => t + c.automatismes.length, 0);
-    app.innerHTML = `<div class="principal-zone" style="height:100vh">${enTete('🏋️ S’entraîner', false)}
-      <div class="question"><h2 class="entr-titre-menu">Je me teste</h2>
-        <p class="entr-consigne">Choisis un chapitre : tu progresses niveau par niveau, de la leçon jusqu’à la préparation au CCF.</p>
-        <div class="entr-chapitres">${r.chapitres.map((c, i) => {
-          const mods = r.modules.filter((m) => m.chapitre === c.chapitre).length;
-          const parties = [c.cours && '📖 leçon', c.automatismes.length && `⚙️ ${c.automatismes.length} automatisme${c.automatismes.length > 1 ? 's' : ''}`, mods && `🧩 ${mods} exercice${mods > 1 ? 's' : ''}`].filter(Boolean);
-          const p = reussite([c.chapitre + ' › cours', ...c.automatismes.map((a) => `${c.chapitre} › ${a.notion}`)]);
-          return `<button class="entr-chapitre" data-chapitre="${i}"><span class="entr-chapitre-num">${echapper(numero(c.chapitre))}</span>
-            <b>${echapper(nomCourt(c.chapitre))}</b><span class="entr-chapitre-parties">${parties.join(' · ')}</span>${pastille(p)}</button>`; }).join('')}</div>
-        ${nbAutos ? `<button class="entr-bouton-autos" id="tous-autos"><span class="entr-menu-ic">⚙️</span><span><b>Automatismes</b><small>Choisis des automatismes dans plusieurs chapitres et mélange-les dans une série</small></span><span class="entr-fleche">›</span></button>` : ''}
-      </div></div>`;
+    app.innerHTML = '<div class="principal-zone" style="height:100vh">' + enTete('🏋️ S’entraîner', false)
+      + '<div class="question"><h2 class="entr-titre-menu">Je me teste</h2>'
+      + (r.dossiers.length ? '<p class="entr-consigne">Choisis un dossier : tu progresses niveau par niveau, de la leçon jusqu’à la préparation au CCF.</p><div class="entr-chapitres">' + r.dossiers.map((d, i) => {
+          const parties = [d.cours && '📖 leçon', d.automatismes.length && '⚙️ ' + d.automatismes.length + ' automatisme' + (d.automatismes.length > 1 ? 's' : ''), d.exercices.length && '🧩 ' + d.exercices.length + ' exercice' + (d.exercices.length > 1 ? 's' : ''), d.ccf.length && '🎓 CCF'].filter(Boolean);
+          return '<button class="entr-chapitre" data-dossier="' + i + '"><span class="entr-chapitre-num">' + echapper(numero(d.nom)) + '</span><b>' + echapper(nomCourt(d.nom)) + '</b><span class="entr-chapitre-parties">' + parties.join(' · ') + '</span>' + pastille(reussite(clesDossier(d))) + '</button>'; }).join('') + '</div>' : '')
+      + (r.rubrique.length ? '<button class="entr-bouton-autos" id="tous-autos"><span class="entr-menu-ic">⚙️</span><span><b>Automatismes</b><small>Choisis des automatismes et mélange-les dans une série</small></span><span class="entr-fleche">›</span></button>' : '')
+      + '</div></div>';
     brancherEntete();
-    app.querySelectorAll('[data-chapitre]').forEach((b) => b.addEventListener('click', () => niveaux(r.chapitres[+b.dataset.chapitre])));
-    document.getElementById('tous-autos')?.addEventListener('click', () => menuAutomatismes(null));
+    app.querySelectorAll('[data-dossier]').forEach((b) => b.addEventListener('click', () => niveaux(r.dossiers[+b.dataset.dossier])));
+    document.getElementById('tous-autos')?.addEventListener('click', () => menuAutomatismes(r.rubrique, null));
   }
 
-  // ---------- Un chapitre : 4 niveaux, de la leçon (en bas) à la préparation au CCF (en haut) ----------
-  function niveaux(c) {
-    retour = () => niveaux(c);
-    const mods = contenu.modules.filter((m) => m.chapitre === c.chapitre);
-    const sv = suiviDe();
-    const faitsMods = mods.filter((m) => (sv.modules || {})[m.id]).length;
+  // ---------- Un dossier : 4 niveaux, de la leçon (en bas) à la préparation au CCF (en haut) ----------
+  function niveaux(d) {
+    retour = () => niveaux(d);
+    const sv = suiviDe(), faits = (ids) => ids.filter((id) => (sv.modules || {})[id]).length;
+    const nb = (n, mot) => n + ' ' + mot + (n > 1 ? 's' : '');
+    const detailMods = (ids, mot) => (ids.length ? nb(ids.length, mot) + (faits(ids) ? ' · ' + faits(ids) + ' fait' + (faits(ids) > 1 ? 's' : '') : '') : 'Bientôt disponible');
     const NIV = [
-      { n: 1, id: 'lecon', ic: '📖', titre: 'Leçon', texte: 'Un QCM sur le cours du chapitre', actif: !!c.cours, detail: c.cours ? `${c.cours} question${c.cours > 1 ? 's' : ''}` : 'Pas encore de leçon', p: reussite([c.chapitre + ' › cours']) },
-      { n: 2, id: 'autos', ic: '⚙️', titre: 'Automatismes liés', texte: 'Les automatismes de ce chapitre', actif: c.automatismes.length > 0, detail: c.automatismes.length ? `${c.automatismes.length} automatisme${c.automatismes.length > 1 ? 's' : ''}` : 'Pas encore d’automatisme', p: reussite(c.automatismes.map((a) => `${c.chapitre} › ${a.notion}`)) },
-      { n: 3, id: 'exercices', ic: '🧩', titre: 'Petits exercices', texte: 'Environ 5 minutes, par capacité du programme', actif: mods.length > 0, detail: mods.length ? `${mods.length} exercice${mods.length > 1 ? 's' : ''}${faitsMods ? ` · ${faitsMods} fait${faitsMods > 1 ? 's' : ''}` : ''}` : 'Bientôt disponible', p: null },
-      { n: 4, id: 'ccf', ic: '🎓', titre: 'Je me prépare au CCF', texte: 'Des sujets dans les conditions du CCF', actif: false, detail: 'Bientôt disponible', p: null },
+      { n: 1, id: 'lecon', ic: '📖', titre: 'Leçon', texte: 'Un QCM sur le cours', actif: !!d.cours, detail: d.cours ? nb(d.cours, 'question') : 'Pas encore de leçon', p: reussite(d.lecon.map((ch) => ch + ' › cours')) },
+      { n: 2, id: 'autos', ic: '⚙️', titre: 'Automatismes liés', texte: 'Les automatismes de ce dossier', actif: d.automatismes.length > 0, detail: d.automatismes.length ? nb(d.automatismes.length, 'automatisme') : 'Pas encore d’automatisme', p: reussite(d.automatismes.map(cleA)) },
+      { n: 3, id: 'exercices', ic: '🧩', titre: 'Petits exercices', texte: 'Environ 5 minutes, par capacité du programme', actif: d.exercices.length > 0, detail: detailMods(d.exercices, 'exercice'), p: null },
+      { n: 4, id: 'ccf', ic: '🎓', titre: 'Je me prépare au CCF', texte: 'Des exercices type CCF', actif: d.ccf.length > 0, detail: detailMods(d.ccf, 'sujet'), p: null },
     ];
-    app.innerHTML = `<div class="principal-zone" style="height:100vh">${enTete(`📁 ${echapper(c.chapitre)}`, true)}
-      <div class="question"><p class="entr-consigne">Commence par le niveau 1, puis monte quand tu te sens prêt(e).</p>
-        <div class="entr-escalier">${NIV.slice().reverse().map((x) => `<div class="entr-marche" style="--n:${x.n}">
-          <span class="entr-niveau">Niveau ${x.n}</span>
-          <button class="entr-menu-carte ${x.id}" data-niveau="${x.id}" ${x.actif ? '' : 'disabled'}><span class="entr-menu-ic">${x.ic}</span>
-            <span class="entr-marche-txt"><b>${x.titre}</b><span class="entr-menu-texte">${x.texte}</span><span class="entr-menu-detail">${x.detail}</span></span>${pastille(x.p)}</button></div>`).join('')}</div>
-      </div></div>`;
+    app.innerHTML = '<div class="principal-zone" style="height:100vh">' + enTete('📁 ' + echapper(d.nom), true)
+      + '<div class="question"><p class="entr-consigne">Commence par le niveau 1, puis monte quand tu te sens prêt(e).</p><div class="entr-escalier">'
+      + NIV.slice().reverse().map((x) => '<div class="entr-marche" style="--n:' + x.n + '"><span class="entr-niveau">Niveau ' + x.n + '</span>'
+        + '<button class="entr-menu-carte ' + x.id + '" data-niveau="' + x.id + '" ' + (x.actif ? '' : 'disabled') + '><span class="entr-menu-ic">' + x.ic + '</span>'
+        + '<span class="entr-marche-txt"><b>' + x.titre + '</b><span class="entr-menu-texte">' + x.texte + '</span><span class="entr-menu-detail">' + x.detail + '</span></span>' + pastille(x.p) + '</button></div>').join('')
+      + '</div></div></div>';
     brancherEntete(accueil);
+    const ici = () => niveaux(d);
     app.querySelectorAll('[data-niveau]').forEach((b) => b.addEventListener('click', () => {
-      if (b.dataset.niveau === 'lecon') serie({ chapitre: c.chapitre, partie: 'cours', notion: '' });
-      else if (b.dataset.niveau === 'autos') menuAutomatismes(c.chapitre);
-      else if (b.dataset.niveau === 'exercices') menuExercices(c.chapitre);
+      if (b.dataset.niveau === 'lecon') serie({ partie: 'cours', chapitres: d.lecon, chapitre: d.lecon.length === 1 ? d.lecon[0] : '', titre: d.nom, notion: '' });
+      else if (b.dataset.niveau === 'autos') menuAutomatismes(d.automatismes, ici);
+      else if (b.dataset.niveau === 'exercices') menuExercices(d.exercices, '🧩 Petits exercices', ici);
+      else if (b.dataset.niveau === 'ccf') menuExercices(d.ccf, '🎓 Je me prépare au CCF', ici);
     }));
   }
 
-  // Retour vers les niveaux d'un chapitre (ou vers l'accueil).
-  const versChapitre = (nom) => { const c = nom && contenu.chapitres.find((x) => x.chapitre === nom); return c ? () => niveaux(c) : () => accueil(); };
-
-  // 🧩 Petits exercices : les modules d'exercices ouverts par le professeur (d'un chapitre, ou tous).
-  function menuExercices(seulement = null) {
-    const r = contenu, sv = suiviDe();
-    const precedent = versChapitre(seulement);
-    const chapitres = [...new Set(r.modules.map((m) => m.chapitre))].filter((c) => !seulement || c === seulement).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
-    app.innerHTML = `<div class="principal-zone" style="height:100vh">${enTete('🧩 Petits exercices', true)}<div class="question">
-      ${chapitres.map((c) => `<div class="entr-chap"><h2>📁 ${echapper(c)}</h2><div class="entr-cartes">${r.modules.filter((m) => m.chapitre === c).map((m) => { const fait = (sv.modules || {})[m.id];
-        return `<button class="entr-carte module" data-module="${echapper(m.id)}"><b>🧩 ${echapper(m.titre)}</b><span>${m.notions.map(echapper).join(' · ') || 'exercices'} · ${m.questions} question${m.questions > 1 ? 's' : ''}</span>${fait ? `<span class="entr-badge ${fait.faux ? 'moyen' : 'ok'}">fait · ✔ ${fait.juste}/${fait.total}</span>` : ''}</button>`; }).join('')}</div></div>`).join('')}
-    </div></div>`;
+  // 🧩 Petits exercices / 🎓 CCF : des modules d'exercices ouverts par le professeur.
+  function menuExercices(ids, titre, precedent) {
+    const sv = suiviDe(), mods = ids.map((id) => contenu.modules.find((m) => m.id === id)).filter(Boolean);
+    app.innerHTML = '<div class="principal-zone" style="height:100vh">' + enTete(titre, true) + '<div class="question"><div class="entr-cartes">'
+      + mods.map((m) => { const fait = (sv.modules || {})[m.id];
+        return '<button class="entr-carte module" data-module="' + echapper(m.id) + '"><b>🧩 ' + echapper(m.titre) + '</b><span>' + (m.notions.map(echapper).join(' · ') || 'exercices') + ' · ' + m.questions + ' question' + (m.questions > 1 ? 's' : '') + '</span>' + (fait ? '<span class="entr-badge ' + (fait.faux ? 'moyen' : 'ok') + '">fait · ✔ ' + fait.juste + '/' + fait.total + '</span>' : '') + '</button>'; }).join('')
+      + '</div></div></div>';
     brancherEntete(precedent);
     app.querySelectorAll('[data-module]').forEach((b) => b.addEventListener('click', async () => {
       const ex = window.EvalExercice || await new Promise((ok) => window.addEventListener('exercice-pret', () => ok(window.EvalExercice), { once: true }));
-      ex.module(b.dataset.module, precedent);
+      ex.module(b.dataset.module, () => menuExercices(ids, titre, precedent));
     }));
   }
 
-  // ⚙️ Automatismes : l'élève coche ceux qu'il veut travailler (ceux d'un chapitre, ou de tous les chapitres).
+  // ⚙️ Automatismes : l'élève coche ceux qu'il veut travailler (ceux d'un dossier, ou ceux de la rubrique).
   let cochesAutos = null;
-  function menuAutomatismes(seulement = null) {
-    const r = contenu, sv = suiviDe();
-    const precedent = versChapitre(seulement);
-    retour = () => menuAutomatismes(seulement);
-    const chapitres = r.chapitres.filter((c) => c.automatismes.length && (!seulement || c.chapitre === seulement));
-    const cle = (c, a) => `${c} › ${a}`;
+  function menuAutomatismes(liste, precedent = null) {
+    const sv = suiviDe(), dossier = !!precedent;
+    precedent = precedent || (() => accueil());
+    retour = () => menuAutomatismes(liste, dossier ? precedent : null);
+    const chapitres = [...new Set(liste.map((a) => a.chapitre))].sort((x, y) => x.localeCompare(y, 'fr', { numeric: true }));
     if (!cochesAutos) cochesAutos = new Set();
-    // Depuis un chapitre : tous ses automatismes cochés au départ.
-    if (seulement && !chapitres[0].automatismes.some((a) => cochesAutos.has(cle(seulement, a.notion)))) chapitres[0].automatismes.forEach((a) => cochesAutos.add(cle(seulement, a.notion)));
-    app.innerHTML = `<div class="principal-zone" style="height:100vh">${enTete(seulement ? '⚙️ Automatismes liés' : '⚙️ Automatismes', true)}<div class="question">
-      <p class="entr-consigne">Coche les automatismes que tu veux travailler, puis lance ta série de 10 questions. Les nombres changent à chaque série.</p>
-      ${chapitres.map((c) => `<div class="entr-chap"><h2>📁 ${echapper(c.chapitre)} <button class="lien-petit" data-tout="${echapper(c.chapitre)}">tout cocher</button></h2><div class="entr-cartes">
-        ${c.automatismes.map((a) => { const k = cle(c.chapitre, a.notion); return `<label class="entr-carte auto entr-coche ${cochesAutos.has(k) ? 'cochee' : ''}"><input type="checkbox" data-cle="${echapper(k)}" data-chap="${echapper(c.chapitre)}" data-notion="${echapper(a.notion)}" ${cochesAutos.has(k) ? 'checked' : ''}>
-          <b>⚙️ ${echapper(a.notion)}</b><span>${a.n} question${a.n > 1 ? 's' : ''}</span>${badgeDe(sv, k)}</label>`; }).join('')}
-      </div></div>`).join('')}
-      <div class="entr-lancer"><span id="nb-coches"></span><button class="btn principal grand" id="lancer" disabled>▶ Lancer ma série</button></div>
-    </div></div>`;
+    // Depuis un dossier : tous ses automatismes cochés au départ.
+    if (dossier && !liste.some((a) => cochesAutos.has(cleA(a)))) liste.forEach((a) => cochesAutos.add(cleA(a)));
+    app.innerHTML = '<div class="principal-zone" style="height:100vh">' + enTete(dossier ? '⚙️ Automatismes liés' : '⚙️ Automatismes', true) + '<div class="question">'
+      + '<p class="entr-consigne">Coche les automatismes que tu veux travailler, puis lance ta série de 10 questions. Les nombres changent à chaque série.</p>'
+      + chapitres.map((ch) => '<div class="entr-chap"><h2>📁 ' + echapper(ch) + ' <button class="lien-petit" data-tout="' + echapper(ch) + '">tout cocher</button></h2><div class="entr-cartes">'
+        + liste.filter((a) => a.chapitre === ch).map((a) => { const k = cleA(a); return '<label class="entr-carte auto entr-coche ' + (cochesAutos.has(k) ? 'cochee' : '') + '"><input type="checkbox" data-cle="' + echapper(k) + '" data-chap="' + echapper(ch) + '" data-notion="' + echapper(a.notion) + '" ' + (cochesAutos.has(k) ? 'checked' : '') + '>'
+          + '<b>⚙️ ' + echapper(a.notion) + '</b><span>' + a.n + ' question' + (a.n > 1 ? 's' : '') + '</span>' + badgeDe(sv, k) + '</label>'; }).join('')
+        + '</div></div>').join('')
+      + '<div class="entr-lancer"><span id="nb-coches"></span><button class="btn principal grand" id="lancer" disabled>▶ Lancer ma série</button></div></div></div>';
     brancherEntete(precedent);
     const cases = [...app.querySelectorAll('input[data-cle]')];
     const maj = () => {
       cases.forEach((x) => x.closest('label').classList.toggle('cochee', x.checked));
       for (const x of cases) { if (x.checked) cochesAutos.add(x.dataset.cle); else cochesAutos.delete(x.dataset.cle); }
       const n = cases.filter((x) => x.checked).length;
-      document.getElementById('nb-coches').textContent = n ? `${n} automatisme${n > 1 ? 's' : ''} choisi${n > 1 ? 's' : ''}` : 'Coche au moins un automatisme.';
+      document.getElementById('nb-coches').textContent = n ? n + ' automatisme' + (n > 1 ? 's' : '') + ' choisi' + (n > 1 ? 's' : '') : 'Coche au moins un automatisme.';
       document.getElementById('lancer').disabled = !n;
     };
     cases.forEach((x) => x.addEventListener('change', maj));
@@ -162,9 +153,9 @@
       if (!r.ok) return ecran('⚠️', 'Entraînement', echapper(r.message));
       questions = r.questions;
     }
-    const titre = choix.partie === 'cours' ? `📖 ${choix.chapitre} — Leçon` : choix.choix ? `⚙️ ${choix.choix.length} automatismes` : `⚙️ ${choix.notion}`;
+    const titre = choix.partie === 'cours' ? `📖 ${choix.titre || choix.chapitre} — Leçon` : choix.choix ? `⚙️ ${choix.choix.length} automatismes` : `⚙️ ${choix.notion}`;
     // Résultat noté par automatisme (une série peut en mélanger plusieurs).
-    const cleDe = (x) => (choix.partie === 'cours' ? `${choix.chapitre} › cours` : `${x.chapitre || choix.chapitre} › ${x.notion || choix.notion}`);
+    const cleDe = (x) => (choix.partie === 'cours' ? `${x.chapitre || choix.chapitre} › cours` : `${x.chapitre || choix.chapitre} › ${x.notion || choix.notion}`);
     const resultats = []; let n = 0;
     const afficher = () => {
       const x = questions[n];

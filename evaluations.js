@@ -1352,18 +1352,46 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
     ecrireModules(liste);
     return { module: m };
   });
-  // ouverture à une classe
-  const lireOuverture = (classeId) => lireJson(local('entrainement', classeId + '.json'), { cles: [], modules: [] });
+  // ouverture à une classe : des dossiers (visibles par les élèves dans « Je me teste »), chacun avec 4 niveaux
+  //   lecon (chapitres dont on prend le QCM de cours), autos (clés « chapitre › notion »), exercices et ccf (modules),
+  //   et la rubrique « Automatismes » (clés choisies par l'enseignant). Ancien format { cles, modules } : un dossier par chapitre.
+  const ID_DOSSIER = /^d[a-z0-9]{1,30}$/i;
+  const chapitreDeCle = (k) => String(k).split(' › ')[0];
+  function dossiersDepuisAncien(cles, mods, modules) {
+    const parChap = {};
+    const de = (ch) => (parChap[ch] = parChap[ch] || { id: 'd' + (Object.keys(parChap).length + 1), nom: ch, lecon: [], autos: [], exercices: [], ccf: [] });
+    for (const k of cles) { const ch = chapitreDeCle(k); if (k === ch + ' › cours') de(ch).lecon.push(ch); else de(ch).autos.push(k); }
+    for (const id of mods) { const m = modules.find((x) => x.id === id); if (m) de(m.chapitre).exercices.push(id); }
+    return Object.values(parChap).sort((x, y) => x.nom.localeCompare(y.nom, 'fr', { numeric: true }));
+  }
+  function ouvertureValide(o = {}) {
+    const liste = (v, n, f) => [...new Set((Array.isArray(v) ? v : []).map(f).filter(Boolean))].slice(0, n);
+    const t150 = (k) => texte(k, 150), idm = (k) => (ID.test(k || '') ? k : null);
+    const dossiers = (Array.isArray(o.dossiers) ? o.dossiers : []).slice(0, 60).filter((d) => d && typeof d === 'object').map((d, i) => ({
+      id: ID_DOSSIER.test(d.id || '') ? d.id : 'd' + Date.now().toString(36) + i, nom: texte(d.nom, 80) || 'Dossier ' + (i + 1),
+      lecon: liste(d.lecon, 20, (k) => texte(k, 80)), autos: liste(d.autos, 200, t150), exercices: liste(d.exercices, 50, idm), ccf: liste(d.ccf, 50, idm) }));
+    return { v: 2, dossiers, automatismes: liste(o.automatismes, 500, t150) };
+  }
+  const lireOuverture = (classeId) => {
+    const o = lireJson(local('entrainement', classeId + '.json'), { cles: [], modules: [] });
+    if (o.v === 2) return ouvertureValide(o);
+    const cles = o.cles || [];
+    return ouvertureValide({ dossiers: dossiersDepuisAncien(cles, o.modules || [], lireModules()), automatismes: cles.filter((k) => !k.endsWith(' › cours')) });
+  };
   function publierEntrainement(classeId) {
     const o = lireOuverture(classeId), banque = lireBanque(), modules = lireModules();
-    const questions = banque.filter((q) => (q.partie === 'cours' ? o.cles.includes(`${q.chapitre} › cours`) : o.cles.includes(cle(q))));
+    const lecons = new Set(o.dossiers.flatMap((d) => d.lecon)), autos = new Set([...o.automatismes, ...o.dossiers.flatMap((d) => d.autos)]);
+    const idsMods = new Set(o.dossiers.flatMap((d) => [...d.exercices, ...d.ccf]));
+    const questions = banque.filter((q) => (q.partie === 'cours' ? lecons.has(q.chapitre) : autos.has(cle(q))));
     fs.mkdirSync(dossierEntr(classeId, 'images'), { recursive: true });
     fs.mkdirSync(dossierEntr(classeId, 'pdf'), { recursive: true });
     for (const n of new Set(questions.flatMap((q) => [q.image, ...(q.choix || []).map((c) => c.image)]).filter(Boolean))) if (fs.existsSync(local('images', n)) && !fs.existsSync(dossierEntr(classeId, 'images', n))) fs.copyFileSync(local('images', n), dossierEntr(classeId, 'images', n));
-    const mods = modules.filter((m) => o.modules.includes(m.id) && m.zones.length);
+    const mods = modules.filter((m) => idsMods.has(m.id) && m.zones.length);
     for (const m of mods) for (const p of [m.pdf, m.corrige].filter(Boolean)) if (fs.existsSync(local('pdfs', p)) && !fs.existsSync(dossierEntr(classeId, 'pdf', p))) fs.copyFileSync(local('pdfs', p), dossierEntr(classeId, 'pdf', p));
-    ecrireJson(dossierEntr(classeId, 'contenu.json'), { maj: new Date().toISOString(), questions, modules: mods.map((m) => ({ id: m.id, titre: m.titre, chapitre: m.chapitre, notions: m.notions, pdf: m.pdf, corrige: m.corrige, zones: m.zones })) });
-    return { questions: questions.length, modules: mods.length };
+    const okMod = new Set(mods.map((m) => m.id));
+    const dossiers = o.dossiers.map((d) => ({ id: d.id, nom: d.nom, lecon: d.lecon, autos: d.autos, exercices: d.exercices.filter((x) => okMod.has(x)), ccf: d.ccf.filter((x) => okMod.has(x)) }));
+    ecrireJson(dossierEntr(classeId, 'contenu.json'), { maj: new Date().toISOString(), dossiers, automatismes: o.automatismes, questions, modules: mods.map((m) => ({ id: m.id, titre: m.titre, chapitre: m.chapitre, notions: m.notions, pdf: m.pdf, corrige: m.corrige, zones: m.zones })) });
+    return { questions: questions.length, modules: mods.length, dossiers: dossiers.length };
   }
   gerer('entr:ouverture', (classeId) => {
     exigerClasseProf(classeId);
@@ -1371,8 +1399,7 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
   });
   gerer('entr:ouvrir', (classeId, o = {}) => {
     exigerClasseProf(classeId);
-    const x = { cles: (Array.isArray(o.cles) ? o.cles : []).map((k) => texte(k, 150)).filter(Boolean).slice(0, 500), modules: (Array.isArray(o.modules) ? o.modules : []).filter((k) => ID.test(k)).slice(0, 200) };
-    ecrireJson(local('entrainement', classeId + '.json'), x);
+    ecrireJson(local('entrainement', classeId + '.json'), ouvertureValide(o));
     return publierEntrainement(classeId);
   });
   gerer('entr:suivi', (classeId) => {
@@ -1388,15 +1415,20 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
   };
   const contenuEntr = (el) => lireJson(dossierEntr(el.classeId, 'contenu.json'), { questions: [], modules: [] });
   gerer('entr:contenu', () => {
-    let el; try { el = moiEntr(); } catch { return { chapitres: [], modules: [] }; }
-    const c = contenuEntr(el), chap = {};
-    for (const q of c.questions) {
-      const x = (chap[q.chapitre] = chap[q.chapitre] || { chapitre: q.chapitre, cours: 0, automatismes: {} });
-      if (q.partie === 'cours') x.cours++; else x.automatismes[q.notion] = (x.automatismes[q.notion] || 0) + 1;
-    }
-    for (const m of c.modules) chap[m.chapitre] = chap[m.chapitre] || { chapitre: m.chapitre, cours: 0, automatismes: {} };
+    let el; try { el = moiEntr(); } catch { return { dossiers: [], rubrique: [], modules: [] }; }
+    const c = contenuEntr(el);
+    const nbCours = {}, nbAuto = {};
+    for (const q of c.questions) { if (q.partie === 'cours') nbCours[q.chapitre] = (nbCours[q.chapitre] || 0) + 1; else nbAuto[cle(q)] = (nbAuto[cle(q)] || 0) + 1; }
+    // Contenu publié par une ancienne version (sans dossiers) : un dossier par chapitre, tous les automatismes dans la rubrique.
+    const dossiers = Array.isArray(c.dossiers) ? c.dossiers : dossiersDepuisAncien([...Object.keys(nbCours).map((ch) => ch + ' › cours'), ...Object.keys(nbAuto)], c.modules.map((m) => m.id), c.modules);
+    const rubriqueCles = Array.isArray(c.automatismes) ? c.automatismes : Object.keys(nbAuto);
+    const auto = (k) => (nbAuto[k] ? { chapitre: chapitreDeCle(k), notion: k.slice(chapitreDeCle(k).length + 3), n: nbAuto[k] } : null);
+    const ids = new Set(c.modules.map((m) => m.id));
     const suivi = lireJson(dossierEntr(el.classeId, 'suivi', el.eleveId + '.json'), { series: {}, modules: {} });
-    return { chapitres: Object.values(chap).sort((a, b) => a.chapitre.localeCompare(b.chapitre, 'fr', { numeric: true })).map((x) => ({ ...x, automatismes: Object.entries(x.automatismes).map(([notion, n]) => ({ notion, n })) })),
+    return { dossiers: dossiers.map((d) => ({ id: d.id, nom: d.nom, lecon: d.lecon.filter((ch) => nbCours[ch]), cours: d.lecon.reduce((t, ch) => t + (nbCours[ch] || 0), 0),
+        automatismes: d.autos.map(auto).filter(Boolean), exercices: d.exercices.filter((x) => ids.has(x)), ccf: d.ccf.filter((x) => ids.has(x)) }))
+        .filter((d) => d.cours || d.automatismes.length || d.exercices.length || d.ccf.length),
+      rubrique: rubriqueCles.map(auto).filter(Boolean),
       modules: c.modules.map((m) => ({ id: m.id, titre: m.titre, chapitre: m.chapitre, notions: m.notions, questions: m.zones.length, corrige: !!m.corrige })), suivi };
   });
   // une série : des questions tirées au hasard (avec leurs nombres), corrigées tout de suite
@@ -1406,6 +1438,7 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
     const choix = Array.isArray(d.choix) ? d.choix.slice(0, 60).filter((x) => x && typeof x === 'object') : null;
     const pool = choix
       ? c.questions.filter((q) => q.partie !== 'cours' && choix.some((x) => x.chapitre === q.chapitre && x.notion === q.notion))
+      : d.partie === 'cours' && Array.isArray(d.chapitres) ? c.questions.filter((q) => q.partie === 'cours' && d.chapitres.includes(q.chapitre))
       : c.questions.filter((q) => q.chapitre === d.chapitre && (d.partie === 'cours' ? q.partie === 'cours' : q.partie !== 'cours' && q.notion === d.notion));
     if (!pool.length) throw new Error('Plus de questions ouvertes ici : demande à ton professeur.');
     const n = Math.min(20, Math.max(1, Number(d.nombre) || 10));
