@@ -368,10 +368,61 @@
     .ex-message { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 12px; z-index: 99; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
     .ex-message.erreur { background: #b91c1c; }
     @media (max-width: 900px) { .ex-correction { grid-template-columns: 1fr; } }
+    /* ---------- Petits exercices (types-questions.js) ---------- */
+    .tq { font-size: 18px; margin: 6px 0 4px; }
+    .tq-btn { font: inherit; font-size: 16px; font-weight: 700; padding: 8px 16px; border-radius: 12px; border: 2px solid var(--bord); background: var(--surface); color: var(--texte); cursor: pointer; }
+    .tq-btn:hover:not(:disabled) { border-color: var(--accent); }
+    .tq-btn.choisi { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .tq-btn.petit { padding: 2px 9px; font-size: 13px; }
+    .tq-vf { display: flex; flex-direction: column; gap: 10px; }
+    .tq-vf-ligne { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border: 2px solid var(--bord); border-radius: 14px; background: var(--surface-2); }
+    .tq-vf-texte { flex: 1; }
+    .tq-vf-choix { display: flex; gap: 8px; flex: none; }
+    .tq-champ, .tq-trou { font: inherit; padding: 10px 14px; border-radius: 12px; border: 2px solid var(--bord); background: var(--surface); color: var(--texte); }
+    .tq-champ:focus, .tq-trou:focus { outline: none; border-color: var(--accent); }
+    .tq-court .tq-champ { font-size: 22px; width: 100%; max-width: 460px; }
+    .tq-trous { line-height: 2.6; }
+    .tq-trou { padding: 4px 10px; margin: 0 4px; font-size: 17px; font-weight: 600; }
+    .tq-multi { display: flex; flex-direction: column; gap: 12px; }
+    .tq-multi-ligne { display: flex; align-items: center; gap: 12px; font-size: 20px; }
+    .tq-multi-ligne .tq-champ { font-size: 22px; width: 100%; max-width: 280px; }
+    .tq-expression .tq-champ { max-width: 420px; }
+    .tq-etiquette { font-weight: 700; min-width: 60px; }
+    .tq-relier { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 90px; }
+    .tq-liens { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .tq-col { display: flex; flex-direction: column; gap: 10px; justify-content: center; }
+    .tq-item { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid var(--bord); border-radius: 14px; background: var(--surface-2); color: var(--texte); font: inherit; text-align: left; cursor: pointer; position: relative; z-index: 1; }
+    .tq-item:hover:not(:disabled) { border-color: var(--accent); }
+    .tq-pastille { width: 14px; height: 14px; border-radius: 50%; flex: none; border: 2px solid var(--bord); background: var(--surface); }
+    .tq-item.relie { border-color: var(--c); }
+    .tq-item.relie .tq-pastille { background: var(--c); border-color: var(--c); }
+    .tq-item.choisi { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+    .tq-ordre { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .tq-ordre li { cursor: grab; }
+    .tq-ordre li.tire { opacity: .4; }
+    .tq-ordre li.survol { border-color: var(--accent); border-style: dashed; }
+    .tq-rang { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--accent); color: #fff; font-weight: 800; font-size: 15px; }
+    .tq-ordre-texte { flex: 1; }
+    .tq-fleches { display: flex; gap: 4px; flex: none; }
+    .tq-trier { display: flex; flex-direction: column; gap: 14px; }
+    .tq-reserve { display: flex; flex-wrap: wrap; gap: 8px; min-height: 52px; padding: 10px; border: 2px dashed var(--bord); border-radius: 14px; }
+    .tq-vide { color: var(--texte-2, #64748b); font-size: 15px; align-self: center; }
+    .tq-colonnes { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 12px; }
+    .tq-colonne { border: 2px solid var(--bord); border-radius: 14px; background: var(--surface-2); min-height: 150px; cursor: pointer; display: flex; flex-direction: column; }
+    .tq-colonne.survol, .tq-reserve.survol { border-color: var(--accent); }
+    .tq-colonne-titre { font-weight: 800; text-align: center; padding: 8px; border-bottom: 2px solid var(--bord); color: var(--accent); }
+    .tq-colonne-corps { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; align-content: flex-start; flex: 1; }
+    .tq-puce { font: inherit; font-size: 16px; padding: 8px 12px; border-radius: 999px; border: 2px solid var(--bord); background: var(--surface); color: var(--texte); cursor: grab; }
+    .tq-puce.choisi { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+    .tq.fige { pointer-events: none; }
+    .tq .tq-juste { border-color: #16a34a !important; background: color-mix(in srgb, #16a34a 12%, var(--surface)) !important; }
+    .tq .tq-faux { border-color: #dc2626 !important; background: color-mix(in srgb, #dc2626 12%, var(--surface)) !important; }
+    .tq button:disabled, .tq input:disabled, .tq select:disabled { opacity: 1; color: var(--texte); }
   </style>
 </head>
 <body>
   <div id="app"><div class="centre"><div class="ic">⏳</div><p>Chargement de ton évaluation…</p></div></div>
+  <script src="types-questions.js"></script>
   <script src="entrainement.js"></script>
   <script src="eval.js"></script>
   <script type="module" src="exercice.js"></script>

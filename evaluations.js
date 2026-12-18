@@ -44,10 +44,30 @@ function migrer(q) { // anciennes questions (avant les chapitres)
   if (!q.partie) q.partie = q.type === 'qcm' ? 'cours' : 'automatisme';
   return q;
 }
+// Types de question : qcm, calcul (un nombre), et les « petits exercices » :
+//   vf (vrai/faux en série), court (réponse courte), trous (texte à trous), relier, ordre (remettre dans l'ordre),
+//   trier (ranger dans des colonnes), multi (plusieurs nombres), expression (expression algébrique, ex. 2 + 3n).
+const TYPES = ['qcm', 'calcul', 'vf', 'court', 'trous', 'relier', 'ordre', 'trier', 'multi', 'expression'];
+const TYPES_AUTO = new Set(['calcul', 'multi', 'expression']); // partie par défaut : automatisme (sinon : cours)
+const NOMS_TYPES = { qcm: 'QCM', calcul: 'Nombre', vf: 'Vrai / Faux', court: 'Réponse courte', trous: 'Texte à trous', relier: 'Relier', ordre: 'Remettre dans l’ordre', trier: 'Trier', multi: 'Plusieurs nombres', expression: 'Expression' };
+const AVEC_NOMBRES = new Set(['calcul', 'trous', 'multi', 'expression']); // nombres tirés au hasard possibles
+// Liste de textes : tableau, ou texte avec une ligne (ou « | ») par élément.
+const listeTextes = (v, max, lg = 200) => (Array.isArray(v) ? v : String(v ?? '').split(/\n|\s*\|\s*/)).map((x) => texte(x && typeof x === 'object' ? x.texte : x, lg)).filter(Boolean).slice(0, max);
+const sansDoublon = (l, quoi) => { const n = l.map(normeMot); if (new Set(n).size !== n.length) throw new Error(`Deux ${quoi} sont identiques : chacun doit être différent.`); };
+function variablesValides(q) {
+  const vars = (Array.isArray(q.variables) ? q.variables : []).map((v) => ({ nom: texte(v.nom, 12).toLowerCase(), min: Number(v.min), max: Number(v.max), pas: Number(v.pas) || 1 })).filter((v) => v.nom).slice(0, 8);
+  for (const v of vars) {
+    if (!/^[a-z][a-z0-9_]*$/.test(v.nom) || ['pi', 'racine', 'sqrt', 'abs', 'arrondi', 'round', 'cos', 'sin', 'tan'].includes(v.nom)) throw new Error(`Nom de variable invalide : « ${v.nom} » (une lettre, ex. a).`);
+    if (!Number.isFinite(v.min) || !Number.isFinite(v.max) || v.max < v.min || !(v.pas > 0)) throw new Error(`Valeurs de « ${v.nom} » invalides (min ≤ max, pas > 0).`);
+    if ((v.max - v.min) / v.pas > 100000) throw new Error(`Trop de valeurs possibles pour « ${v.nom} ».`);
+  }
+  return vars;
+}
+const tol = (t) => Math.max(0, Number(String(t ?? '').replace(',', '.')) || 0);
 function questionValide(q) {
-  const type = q.type === 'calcul' ? 'calcul' : q.type === 'qcm' ? 'qcm' : null;
+  const type = TYPES.includes(q.type) ? q.type : null;
   if (!type) throw new Error('Type de question inconnu.');
-  const partie = q.partie === 'cours' || q.partie === 'automatisme' ? q.partie : type === 'qcm' ? 'cours' : 'automatisme';
+  const partie = q.partie === 'cours' || q.partie === 'automatisme' ? q.partie : TYPES_AUTO.has(type) ? 'automatisme' : 'cours';
   const chapitre = texte(q.chapitre, 80) || texte(q.notion, 60);
   const r = { id: ID.test(q.id || '') ? q.id : nouvelId('q'), type, partie, chapitre, notion: texte(q.notion, 60) || chapitre, enonce: texte(q.enonce, 2000), modifie: new Date().toISOString() };
   if (texte(q.niveau, 30)) r.niveau = texte(q.niveau, 30);
@@ -64,19 +84,55 @@ function questionValide(q) {
     }).filter((c) => c.texte || c.image).slice(0, 8);
     if (r.choix.length < 2) throw new Error('Un QCM a au moins deux réponses proposées.');
     if (!r.choix.some((c) => c.juste)) throw new Error('Coche au moins une bonne réponse.');
-  } else {
-    r.variables = (Array.isArray(q.variables) ? q.variables : []).map((v) => ({ nom: texte(v.nom, 12).toLowerCase(), min: Number(v.min), max: Number(v.max), pas: Number(v.pas) || 1 }))
-      .filter((v) => v.nom).slice(0, 8);
-    for (const v of r.variables) {
-      if (!/^[a-z][a-z0-9_]*$/.test(v.nom) || ['pi', 'racine', 'sqrt', 'abs', 'arrondi', 'round', 'cos', 'sin', 'tan'].includes(v.nom)) throw new Error(`Nom de variable invalide : « ${v.nom} » (une lettre, ex. a).`);
-      if (!Number.isFinite(v.min) || !Number.isFinite(v.max) || v.max < v.min || !(v.pas > 0)) throw new Error(`Valeurs de « ${v.nom} » invalides (min ≤ max, pas > 0).`);
-      if ((v.max - v.min) / v.pas > 100000) throw new Error(`Trop de valeurs possibles pour « ${v.nom} ».`);
-    }
+  } else if (type === 'calcul') {
+    r.variables = variablesValides(q);
     r.reponse = texte(q.reponse, 300);
     if (!r.reponse) throw new Error('Indique la réponse attendue (un nombre, ou une formule comme a*b/100).');
     r.tolerance = Math.max(0, Number(String(q.tolerance ?? '').replace(',', '.')) || 0);
     r.unite = texte(q.unite, 20);
     instancier(r); // vérifie que la réponse se calcule
+  } else if (type === 'vf') {
+    r.affirmations = (Array.isArray(q.affirmations) ? q.affirmations : []).map((a) => ({ texte: texte(a && a.texte, 300), vrai: !!(a && a.vrai) })).filter((a) => a.texte).slice(0, 10);
+    if (!r.affirmations.length) throw new Error('Écris au moins une affirmation (et coche si elle est vraie).');
+  } else if (type === 'court') {
+    r.reponses = listeTextes(q.reponses, 10, 80);
+    if (!r.reponses.length) throw new Error('Indique la réponse attendue (et, si tu veux, d’autres façons de l’écrire, une par ligne).');
+  } else if (type === 'trous') {
+    r.variables = variablesValides(q);
+    if (!/\[\[[^\]]+\]\]/.test(r.enonce)) throw new Error('Mets chaque mot à trouver entre doubles crochets, ex. « Une suite est [[arithmétique]] si… ».');
+    r.liste = !!q.liste;
+    r.intrus = listeTextes(q.intrus, 8, 60);
+    instancier(r);
+  } else if (type === 'relier') {
+    r.paires = (Array.isArray(q.paires) ? q.paires : []).map((p) => ({ gauche: texte(p && p.gauche, 150), droite: texte(p && p.droite, 150) })).filter((p) => p.gauche && p.droite).slice(0, 8);
+    if (r.paires.length < 2) throw new Error('Il faut au moins deux paires à relier.');
+    r.intrus = listeTextes(q.intrus, 4, 150);
+    sansDoublon(r.paires.map((p) => p.gauche), 'éléments de gauche'); sansDoublon([...r.paires.map((p) => p.droite), ...r.intrus], 'éléments de droite');
+  } else if (type === 'ordre') {
+    r.elements = listeTextes(q.elements, 8, 150);
+    if (r.elements.length < 2) throw new Error('Il faut au moins deux éléments à remettre dans l’ordre.');
+    sansDoublon(r.elements, 'éléments');
+  } else if (type === 'trier') {
+    r.categories = listeTextes(q.categories, 4, 60);
+    if (r.categories.length < 2) throw new Error('Il faut au moins deux colonnes (catégories).');
+    sansDoublon(r.categories, 'colonnes');
+    r.elements = (Array.isArray(q.elements) ? q.elements : []).map((e) => ({ texte: texte(e && e.texte, 150), categorie: Number(e && e.categorie) }))
+      .filter((e) => e.texte && Number.isInteger(e.categorie) && e.categorie >= 0 && e.categorie < r.categories.length).slice(0, 12);
+    if (r.elements.length < 2) throw new Error('Il faut au moins deux éléments à trier.');
+  } else if (type === 'multi') {
+    r.variables = variablesValides(q);
+    r.champs = (Array.isArray(q.champs) ? q.champs : []).map((c) => ({ etiquette: texte(c && c.etiquette, 40), reponse: texte(c && c.reponse, 300), unite: texte(c && c.unite, 20), tolerance: tol(c && c.tolerance) })).filter((c) => c.reponse).slice(0, 6);
+    if (r.champs.length < 2) throw new Error('Il faut au moins deux réponses (pour une seule, choisis « un nombre »).');
+    instancier(r);
+  } else if (type === 'expression') {
+    r.variables = variablesValides(q);
+    r.lettre = (texte(q.lettre, 1) || 'x').toLowerCase();
+    if (!/^[a-z]$/.test(r.lettre)) throw new Error('La lettre de l’expression doit être une seule lettre (ex. n ou x).');
+    if (r.variables.some((v) => v.nom === r.lettre)) throw new Error(`« ${r.lettre} » est la lettre de l’expression : choisis un autre nom pour le nombre au hasard.`);
+    r.etiquette = texte(q.etiquette, 40);
+    r.reponse = texte(q.reponse, 300);
+    if (!r.reponse) throw new Error(`Indique l’expression attendue, avec la lettre ${r.lettre} (ex. 2+3*${r.lettre}).`);
+    instancier(r);
   }
   return r;
 }
@@ -104,6 +160,7 @@ function instancier(q) {
     const choixImages = ordre.map((i) => q.choix[i].image || null);
     return { ...commun, type: 'qcm', enonce: q.enonce, choix: ordre.map((i, k) => q.choix[i].texte || `image ${'ABCDEFGH'[k]}`), ...(choixImages.some(Boolean) ? { choixImages } : {}), justes: ordre.map((i, k) => (q.choix[i].juste ? k : -1)).filter((k) => k >= 0) };
   }
+  if (q.type !== 'calcul') return instancierAutre(q, commun);
   let essais = 0, valeurs, attendu;
   do { // évite une division par zéro ou un résultat impossible
     valeurs = tirerValeurs(q);
@@ -111,8 +168,11 @@ function instancier(q) {
   } while (attendu === null);
   return { ...commun, explication: q.explication ? remplir(q.explication, valeurs) : '', type: 'calcul', enonce: remplir(q.enonce, valeurs), valeurs, attendu, tolerance: q.tolerance || 0, unite: q.unite || '' };
 }
+// Ce que l'élève voit (sans les réponses).
+const VUE = { vf: ['affirmations'], court: [], trous: ['segments', 'options'], relier: ['gauche', 'droite'], ordre: ['elements'], trier: ['categories', 'elements'], multi: ['champs'], expression: ['lettre', 'etiquette'] };
 const pourEleve = (x, n) => ({ n, type: x.type, partie: x.partie || (x.type === 'qcm' ? 'cours' : 'automatisme'), notion: x.notion, enonce: x.enonce, image: x.image || null,
-  ...(x.type === 'qcm' ? { choix: x.choix, ...(x.choixImages ? { choixImages: x.choixImages } : {}), multiple: x.justes.length > 1 } : { unite: x.unite }) });
+  ...(x.type === 'qcm' ? { choix: x.choix, ...(x.choixImages ? { choixImages: x.choixImages } : {}), multiple: x.justes.length > 1 }
+    : VUE[x.type] ? Object.fromEntries(VUE[x.type].filter((k) => x[k] !== undefined).map((k) => [k, x[k]])) : { unite: x.unite }) });
 // Le nombre que l'élève a voulu donner : « 6 », « 6,0 », « 3/4 », « Cela vaut 6,0 », « 2x = 12 donc x = 6 », « 1 250 € ».
 function nombreDeLaReponse(rep) {
   const direct = lireNombre(rep);
@@ -128,7 +188,8 @@ function nombreDeLaReponse(rep) {
   return nombres.length ? lire(nombres[nombres.length - 1][1]) : null;
 }
 function estJuste(x, rep) {
-  if (rep === undefined || rep === null || rep === '') return false;
+  if (rep === undefined || rep === null || rep === '' || rep === 'jsp') return false;
+  if (VUE[x.type]) { const d = detailReponse(x, rep); return d.length > 0 && d.every(Boolean); }
   if (x.type === 'qcm') {
     const r = (Array.isArray(rep) ? rep : [rep]).map(Number).sort();
     return r.length === x.justes.length && r.every((v, i) => v === [...x.justes].sort()[i]);
@@ -136,10 +197,138 @@ function estJuste(x, rep) {
   const v = nombreDeLaReponse(rep);
   return v !== null && Math.abs(v - x.attendu) <= (x.tolerance || 0) + 1e-9;
 }
-const texteReponse = (x, rep) => (rep === 'jsp' ? 'Je ne sais pas' : x.type === 'qcm'
+const texteReponse = (x, rep) => (rep === 'jsp' ? 'Je ne sais pas' : VUE[x.type] ? texteReponseAutre(x, rep) : x.type === 'qcm'
   ? (Array.isArray(rep) ? rep : rep === undefined || rep === null ? [] : [rep]).map((i) => x.choix[i]).filter(Boolean).join(' ; ') || '(pas de réponse)'
   : rep === undefined || rep === null || rep === '' ? '(pas de réponse)' : `${rep}${x.unite ? ' ' + x.unite : ''}`);
-const texteAttendu = (x) => (x.type === 'qcm' ? x.justes.map((i) => x.choix[i]).join(' ; ') : `${fr(x.attendu)}${x.unite ? ' ' + x.unite : ''}`);
+const texteAttendu = (x) => (VUE[x.type] ? texteAttenduAutre(x) : x.type === 'qcm' ? x.justes.map((i) => x.choix[i]).join(' ; ') : `${fr(x.attendu)}${x.unite ? ' ' + x.unite : ''}`);
+
+// ---------- Petits exercices : vrai/faux, réponse courte, texte à trous, relier, ordre, trier, plusieurs nombres, expression ----------
+// Mot écrit par l'élève comparé à la réponse : sans majuscules, accents, ponctuation ni article ; une faute de frappe tolérée sur un mot long.
+function normeMot(t) {
+  return String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’`]/g, "'")
+    .replace(/[^a-z0-9',.\-+/ ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:(?:le|la|les|un|une|des|du|de la|de l')\s+|l'\s*)/, '').replace(/[.]$/, '').trim();
+}
+function distance(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return 2;
+  const d = Array.from({ length: a.length + 1 }, (_v, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function memeMot(donne, attendu) {
+  const a = normeMot(donne), b = normeMot(attendu);
+  if (!a) return false;
+  const na = lireNombre(String(donne).trim()), nb = lireNombre(String(attendu).trim());
+  if (na !== null && nb !== null) return Math.abs(na - nb) <= 1e-9 * Math.max(1, Math.abs(nb));
+  return a === b || (b.length >= 6 && !/\d/.test(b) && distance(a, b) <= 1);
+}
+// Expression écrite par l'élève (« un = 2 + 3n », « 3n+2 », « 2+n×3 ») → calcul lisible par evaluer(), ou null.
+function preparerExpression(t, lettre) {
+  let s = String(t ?? '').trim();
+  const i = s.lastIndexOf('='); if (i >= 0) s = s.slice(i + 1);
+  s = s.replace(/[×·]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/²/g, '^2').replace(/³/g, '^3').replace(/,/g, '.').replace(/\s+/g, '').toLowerCase();
+  if (!s || new RegExp(`[^0-9.+\\-*/^()${lettre}]`).test(s)) return null;
+  return s.replace(new RegExp(`(\\d|\\)|${lettre})(?=[${lettre}(])`, 'g'), '$1*').replace(new RegExp(`(${lettre})(?=\\d)`, 'g'), '$1*');
+}
+const POINTS_TEST = [0, 1, 2, 3, 5, -1, -2.5, 0.5, 7, 10];
+function memeExpression(donne, formule, lettre, valeurs = {}) {
+  const s = preparerExpression(donne, lettre);
+  if (!s) return false;
+  let n = 0;
+  for (const p of POINTS_TEST) {
+    let a; try { a = evaluer(formule, { ...valeurs, [lettre]: p }); } catch { continue; }
+    let v; try { v = evaluer(s, { [lettre]: p }); } catch { return false; }
+    if (Math.abs(v - a) > 1e-6 * Math.max(1, Math.abs(a))) return false;
+    n++;
+  }
+  return n >= 3;
+}
+// Formule avec les nombres tirés, écrite comme en classe : « 2+3*n » → « 2 + 3n ».
+function joliFormule(formule, valeurs) {
+  let t = String(formule).replace(/[a-z][a-z0-9_]*/gi, (m) => (Object.prototype.hasOwnProperty.call(valeurs, m.toLowerCase()) ? (valeurs[m.toLowerCase()] < 0 ? `(${fr(valeurs[m.toLowerCase()])})` : fr(valeurs[m.toLowerCase()])) : m));
+  t = t.replace(/\s+/g, '').replace(/(\d)\*(?=[a-z(])/gi, '$1').replace(/\*/g, ' × ').replace(/\//g, ' / ').replace(/([^e(^])([+-])/gi, '$1 $2 ').replace(/\+ -/g, '- ').replace(/- -/g, '+ ').replace(/\s+/g, ' ').trim();
+  return t.replace(/(\d)\.(\d)/g, '$1,$2');
+}
+function tirerAvec(q, calcul) { // tire des nombres jusqu'à ce que tout se calcule
+  for (let essais = 0; ; essais++) {
+    const valeurs = tirerValeurs(q);
+    try { return { valeurs, ...calcul(valeurs) }; } catch (e) { if (essais > 30) throw new Error(`La réponse attendue ne se calcule pas : ${e.message}`); }
+  }
+}
+function instancierAutre(q, commun) {
+  const base = { ...commun, type: q.type, enonce: q.enonce };
+  const idx = (n) => Array.from({ length: n }, (_v, i) => i);
+  if (q.type === 'vf') { const o = melanger(idx(q.affirmations.length)); return { ...base, affirmations: o.map((i) => q.affirmations[i].texte), vrais: o.map((i) => q.affirmations[i].vrai) }; }
+  if (q.type === 'court') return { ...base, acceptees: q.reponses };
+  if (q.type === 'trous') {
+    const valeurs = tirerValeurs(q), t = remplir(q.enonce, valeurs);
+    const segments = [], trous = [];
+    let dernier = 0;
+    for (const m of t.matchAll(/\[\[([^\]]+)\]\]/g)) { segments.push(t.slice(dernier, m.index), null); trous.push(m[1].split('|').map((x) => x.trim()).filter(Boolean)); dernier = m.index + m[0].length; }
+    segments.push(t.slice(dernier));
+    if (!trous.length || trous.some((x) => !x.length)) throw new Error('Un trou est vide : écris le mot entre [[ et ]].');
+    const x = { ...base, enonce: t.replace(/\[\[[^\]]+\]\]/g, '…'), segments, trous, valeurs, explication: q.explication ? remplir(q.explication, valeurs) : '' };
+    if (q.liste) x.options = melanger([...new Set([...trous.map((r) => r[0]), ...(q.intrus || [])])]);
+    return x;
+  }
+  if (q.type === 'relier') {
+    const og = melanger(idx(q.paires.length)), droite = melanger([...q.paires.map((p) => p.droite), ...(q.intrus || [])]);
+    return { ...base, gauche: og.map((i) => q.paires[i].gauche), droite, solution: og.map((i) => droite.indexOf(q.paires[i].droite)) };
+  }
+  if (q.type === 'ordre') {
+    let o; do { o = melanger(idx(q.elements.length)); } while (o.every((v, i) => v === i) && q.elements.length > 1);
+    return { ...base, elements: o.map((i) => q.elements[i]), solution: idx(q.elements.length).map((k) => o.indexOf(k)) };
+  }
+  if (q.type === 'trier') { const o = melanger(idx(q.elements.length)); return { ...base, categories: q.categories, elements: o.map((i) => q.elements[i].texte), solution: o.map((i) => q.elements[i].categorie) }; }
+  if (q.type === 'multi') {
+    const r = tirerAvec(q, (v) => ({ attendus: q.champs.map((c) => evaluer(c.reponse, v)) }));
+    return { ...base, enonce: remplir(q.enonce, r.valeurs), valeurs: r.valeurs, explication: q.explication ? remplir(q.explication, r.valeurs) : '',
+      champs: q.champs.map((c) => ({ etiquette: remplir(c.etiquette, r.valeurs), unite: c.unite })), attendus: r.attendus, tolerances: q.champs.map((c) => c.tolerance || 0) };
+  }
+  if (q.type === 'expression') {
+    const r = tirerAvec(q, (v) => { let n = 0; for (const p of POINTS_TEST) { try { evaluer(q.reponse, { ...v, [q.lettre]: p }); n++; } catch { /* point interdit */ } } if (n < 3) throw new Error(`l’expression doit contenir la lettre ${q.lettre} et se calculer`); return {}; });
+    return { ...base, enonce: remplir(q.enonce, r.valeurs), valeurs: r.valeurs, explication: q.explication ? remplir(q.explication, r.valeurs) : '',
+      lettre: q.lettre, etiquette: remplir(q.etiquette || '', r.valeurs), formule: q.reponse, attendu: joliFormule(q.reponse, r.valeurs) };
+  }
+  throw new Error('Type de question inconnu.');
+}
+// Pour chaque élément de la question : juste ou pas (sert à la correction et à l'affichage).
+const enListe = (rep) => (Array.isArray(rep) ? rep.map((v) => String(v ?? '')) : []);
+function detailReponse(x, rep) {
+  const r = enListe(rep);
+  if (x.type === 'vf') return x.vrais.map((v, i) => r[i] === (v ? 'v' : 'f'));
+  if (x.type === 'court') return [typeof rep === 'string' && x.acceptees.some((a) => memeMot(rep, a))];
+  if (x.type === 'trous') return x.trous.map((acc, i) => acc.some((a) => memeMot(r[i], a)));
+  if (x.type === 'relier' || x.type === 'trier') return x.solution.map((s, i) => r[i] !== '' && r[i] !== undefined && Number(r[i]) === s);
+  if (x.type === 'ordre') return x.solution.map((s, k) => r[k] !== undefined && r[k] !== '' && Number(r[k]) === s);
+  if (x.type === 'multi') return x.attendus.map((a, i) => { const v = nombreDeLaReponse(r[i]); return v !== null && Math.abs(v - a) <= (x.tolerances[i] || 0) + 1e-9; });
+  if (x.type === 'expression') return [typeof rep === 'string' && memeExpression(rep, x.formule, x.lettre, x.valeurs)];
+  return [false];
+}
+const VF = (v) => (v === 'v' ? 'Vrai' : v === 'f' ? 'Faux' : '—');
+function texteAttenduAutre(x) {
+  if (x.type === 'vf') return x.affirmations.map((a, i) => `${a} : ${x.vrais[i] ? 'Vrai' : 'Faux'}`).join(' · ');
+  if (x.type === 'court') return x.acceptees[0];
+  if (x.type === 'trous') { let k = 0; return x.segments.map((s) => (s === null ? x.trous[k++][0] : s)).join(''); }
+  if (x.type === 'relier') return x.gauche.map((g, i) => `${g} → ${x.droite[x.solution[i]]}`).join(' · ');
+  if (x.type === 'ordre') return x.solution.map((k) => x.elements[k]).join(' → ');
+  if (x.type === 'trier') return x.categories.map((c, ci) => `${c} : ${x.elements.filter((_e, i) => x.solution[i] === ci).join(', ') || '—'}`).join(' · ');
+  if (x.type === 'multi') return x.champs.map((c, i) => `${c.etiquette} ${fr(x.attendus[i])}${c.unite ? ' ' + c.unite : ''}`.trim()).join(' ; ');
+  if (x.type === 'expression') return `${x.etiquette ? x.etiquette + ' ' : ''}${x.attendu}`;
+  return '';
+}
+function texteReponseAutre(x, rep) {
+  const r = enListe(rep), vide = '(pas de réponse)';
+  if (x.type === 'court' || x.type === 'expression') return typeof rep === 'string' && rep.trim() ? rep : vide;
+  if (!r.some((v) => v !== '')) return vide;
+  if (x.type === 'vf') return x.affirmations.map((a, i) => `${a} : ${VF(r[i])}`).join(' · ');
+  if (x.type === 'trous') { let k = 0; return x.segments.map((s) => (s === null ? `[${r[k++] || '…'}]` : s)).join(''); }
+  if (x.type === 'relier') return x.gauche.map((g, i) => `${g} → ${r[i] !== '' && x.droite[r[i]] !== undefined ? x.droite[r[i]] : '?'}`).join(' · ');
+  if (x.type === 'ordre') return r.map((k) => x.elements[k] ?? '?').join(' → ');
+  if (x.type === 'trier') return x.categories.map((c, ci) => `${c} : ${x.elements.filter((_e, i) => String(r[i]) === String(ci)).join(', ') || '—'}`).join(' · ');
+  if (x.type === 'multi') return x.champs.map((c, i) => `${c.etiquette} ${r[i] || '…'}${c.unite ? ' ' + c.unite : ''}`.trim()).join(' ; ');
+  return vide;
+}
 
 // ---------- Choix adapté : les erreurs passées reviennent en priorité ----------
 function poids(q, h) {
@@ -183,7 +372,51 @@ const COLS = {
   tolerance: ['tolerance', 'precision'],
   unite: ['unite', 'unites'],
   explication: ['explication', 'explications', 'correction', 'corrige', 'justification', 'methode', 'aide'],
+  type: ['type', 'format', 'typereponse', 'typedexercice'],
+  elements: ['elements', 'items', 'affirmations', 'paires', 'liste', 'contenu'],
+  categories: ['categories', 'colonnes', 'groupes'],
+  lettre: ['lettre', 'variable', 'inconnue'],
+  etiquette: ['etiquette', 'prefixe', 'debut'],
+  intrus: ['intrus', 'distracteurs', 'pieges'],
+  menu: ['menu', 'menuderoulant', 'etiquettes', 'motsproposes'],
 };
+// Nom de type écrit dans un fichier (« Vrai ou faux », « Relier », « Texte à trous »…) → type de la banque.
+const NOMS_FICHIER = { qcm: 'qcm', nombre: 'calcul', calcul: 'calcul', vf: 'vf', vraifaux: 'vf', vraioufaux: 'vf', court: 'court', reponsecourte: 'court', mot: 'court', motcle: 'court',
+  trous: 'trous', texteatrous: 'trous', textesatrous: 'trous', phraseatrous: 'trous', relier: 'relier', associer: 'relier', association: 'relier', appariement: 'relier',
+  ordre: 'ordre', remettredanslordre: 'ordre', classerdanslordre: 'ordre', ranger: 'ordre', trier: 'trier', classer: 'trier', tri: 'trier', categories: 'trier',
+  multi: 'multi', plusieurs: 'multi', plusieursnombres: 'multi', plusieursreponses: 'multi', expression: 'expression', expressionalgebrique: 'expression', formule: 'expression' };
+const FLECHE = /\s*(?:→|->|=>|⟶)\s*/;
+const oui = (v) => v === true || /^(oui|o|vrai|v|x|1|true|yes)$/i.test(String(v ?? '').trim());
+// Question d'un des nouveaux types, décrite à plat (JSON : champs naturels ; Excel : une ligne par élément dans « Elements »).
+function depuisLigneAutre(type, o, base) {
+  const lignes = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/\n|\s+\|\s+/)).filter((x) => x !== null && x !== undefined && String(typeof x === 'object' ? 'o' : x).trim());
+  const el = o.elements ?? o.affirmations ?? o.paires ?? o.champs;
+  const q = { ...base, partie: lirePartie(o.partie, TYPES_AUTO.has(type) ? 'automatisme' : 'cours'), type };
+  if (AVEC_NOMBRES.has(type)) q.variables = lireVariables(o.variables);
+  if (type === 'vf') q.affirmations = lignes(o.affirmations ?? o.elements).map((x) => {
+    if (typeof x === 'object') return { texte: x.texte, vrai: oui(x.vrai ?? x.juste) };
+    const m = /^\s*(vrai|faux|v|f)\s*[:)\-–]\s*(.+)$/i.exec(x);
+    if (!m) throw new Error(`affirmation « ${String(x).slice(0, 40)} » : commence par V : ou F :`);
+    return { texte: m[2], vrai: /^v/i.test(m[1]) };
+  });
+  if (type === 'court') q.reponses = lignes(o.reponses ?? o.reponse ?? o.correcte).map(String);
+  if (type === 'trous') { q.intrus = lignes(o.intrus).map(String); q.liste = oui(o.menu ?? o.liste); }
+  if (type === 'relier') { q.intrus = lignes(o.intrus).map(String); q.paires = lignes(o.paires ?? o.elements).map((x) => { if (typeof x === 'object') return x; const p = String(x).split(FLECHE); if (p.length !== 2) throw new Error(`paire « ${String(x).slice(0, 40)} » : écris gauche → droite`); return { gauche: p[0], droite: p[1] }; }); }
+  if (type === 'ordre') q.elements = lignes(o.elements).map(String);
+  if (type === 'trier') {
+    q.categories = lignes(o.categories).map(String);
+    q.elements = lignes(o.elements).map((x) => {
+      const [t, c] = typeof x === 'object' ? [x.texte, x.categorie] : String(x).split(FLECHE);
+      let k = typeof c === 'number' ? c : q.categories.findIndex((n) => norme(n) === norme(c));
+      if (k < 0 && /^\d+$/.test(String(c).trim())) k = Number(c) - 1;
+      if (!(k >= 0 && k < q.categories.length)) throw new Error(`élément « ${String(t).slice(0, 40)} » : colonne « ${c ?? ''} » inconnue`);
+      return { texte: t, categorie: k };
+    });
+  }
+  if (type === 'multi') q.champs = lignes(o.champs ?? o.elements).map((x) => { if (typeof x === 'object') return x; const p = String(x).split(FLECHE); if (p.length < 2) throw new Error(`réponse « ${String(x).slice(0, 40)} » : écris étiquette → réponse (→ unité)`); return { etiquette: p[0], reponse: p[1], unite: p[2] || '' }; });
+  if (type === 'expression') Object.assign(q, { reponse: String(o.reponse ?? '').trim(), lettre: String(o.lettre || 'x').trim(), etiquette: String(o.etiquette || '').trim() });
+  return questionValide(q);
+}
 const nombreFr = (t) => Number(String(t).replace(',', '.'));
 function lireVariables(t) {
   if (Array.isArray(t)) return t;
@@ -206,6 +439,8 @@ function depuisLigne(o, { feuille = '', image = null } = {}) {
   if (!base.enonce) throw new Error('pas de question');
   if (o.image) base.image = image ? image(String(o.image).trim()) : undefined;
   const img = (n) => (n && image ? image(String(n).trim()) : undefined);
+  const typeFichier = NOMS_FICHIER[norme(o.type)];
+  if (typeFichier && typeFichier !== 'qcm' && typeFichier !== 'calcul') return depuisLigneAutre(typeFichier, o, base);
   const choix = Array.isArray(o.choix) ? o.choix.map((c, i) => (typeof c === 'string' ? { lettre: 'abcdefgh'[i], texte: c } : { lettre: 'abcdefgh'[i], texte: String(c.texte || ''), juste: c.juste, image: img(c.image) }))
     : 'abcdefgh'.split('').map((l) => ({ lettre: l, texte: String(o['choix' + l] ?? '').trim(), image: img(o['image' + l]) }));
   const textesChoix = choix.filter((x) => String(x.texte).trim() || x.image);
@@ -258,10 +493,20 @@ function questionsDuJson(texteJson, image = null) {
       const p = Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [norme(k), v]));
       if (Array.isArray(o.choix)) p.choix = o.choix;
       if (Array.isArray(o.variables)) p.variables = o.variables;
+      for (const k of ['affirmations', 'paires', 'elements', 'categories', 'champs', 'reponses', 'intrus']) if (Array.isArray(o[k])) p[k] = o[k];
       questions.push(depuisLigne(p, { image }));
     } catch (e) { ignorees.push({ ligne: `question n° ${i + 1}`, raison: e.message }); }
   });
   return { questions, ignorees };
+}
+const NOMS_EXPORT = { vf: 'Vrai/Faux', court: 'Réponse courte', trous: 'Texte à trous', relier: 'Relier', ordre: 'Ordre', trier: 'Trier', multi: 'Plusieurs nombres', expression: 'Expression' };
+function elementsExport(q) {
+  if (q.type === 'vf') return q.affirmations.map((a) => `${a.vrai ? 'V' : 'F'} : ${a.texte}`).join('\n');
+  if (q.type === 'relier') return q.paires.map((p) => `${p.gauche} → ${p.droite}`).join('\n');
+  if (q.type === 'ordre') return q.elements.join('\n');
+  if (q.type === 'trier') return q.elements.map((e) => `${e.texte} → ${q.categories[e.categorie]}`).join('\n');
+  if (q.type === 'multi') return q.champs.map((c) => `${c.etiquette} → ${c.reponse}${c.unite ? ' → ' + c.unite : ''}`).join('\n');
+  return '';
 }
 function feuillesDeLaBanque(questions) {
   questions = questions.map(migrer);
@@ -277,6 +522,11 @@ function feuillesDeLaBanque(questions) {
     { nom: 'Automatismes', largeurs: [30, 12, 26, 60, 18, 18, 8, 10, 34, 10],
       lignes: [['Chapitre', 'Partie', 'Automatisme', 'Question', 'Image', 'Reponse', 'Unite', 'Tolerance', 'Variables', 'Niveau', 'Explication'],
         ...nb.map((q) => [q.chapitre, partie(q), notion(q), q.enonce, q.image || '', q.reponse, q.unite || '', q.tolerance || 0, q.variables.map((x) => `${x.nom}=${x.min}..${x.max}:${x.pas}`).join(' ; '), q.niveau || '', q.explication || ''])] },
+    { nom: 'Autres types', largeurs: [30, 12, 26, 16, 60, 18, 50, 24, 18, 8, 10, 30, 8, 14, 24, 8, 10],
+      lignes: [['Chapitre', 'Partie', 'Automatisme', 'Type', 'Question', 'Image', 'Elements', 'Categories', 'Reponse', 'Unite', 'Tolerance', 'Variables', 'Lettre', 'Etiquette', 'Intrus', 'Menu', 'Niveau', 'Explication'],
+        ...questions.filter((q) => VUE[q.type]).map((q) => [q.chapitre, partie(q), notion(q), NOMS_EXPORT[q.type], q.enonce, q.image || '', elementsExport(q), (q.categories || []).join('\n'),
+          q.type === 'court' ? q.reponses.join('\n') : q.type === 'expression' ? q.reponse : '', '', '', (q.variables || []).map((x) => `${x.nom}=${x.min}..${x.max}:${x.pas}`).join(' ; '),
+          q.lettre || '', q.etiquette || '', (q.intrus || []).join('\n'), q.liste ? 'oui' : '', q.niveau || '', q.explication || ''])] },
     { nom: 'Aide', largeurs: [120], lignes: [['Comment remplir ce classeur (une ligne = une question)'],
       ['Chapitre : le dossier de la banque (ex. « Chapitre 1 : Statistique »). Partie : Cours ou Automatisme. Automatisme : le nom de l’automatisme (ex. « Coefficient multiplicateur »).'],
       ['Feuille QCM : ChoixA à ChoixD (jusqu’à H) et ReponseCorrecte = la lettre de la bonne réponse (a, b, c ou d), ou plusieurs lettres séparées par ; (ex. a;c).'],
@@ -284,7 +534,13 @@ function feuillesDeLaBanque(questions) {
       ['Nombres au hasard (facultatif) : dans la question, {a} est remplacé par un nombre tiré au hasard ; Variables : a=5..50:5 (« de 5 à 50 par pas de 5 ») ; Reponse : une formule (ex. a*b/100).'],
       ['Image (facultatif) : le nom du fichier (ex. graphique1.png). Pour un QCM, ImageA à ImageD mettent une image dans les réponses (la réponse peut alors n’avoir que l’image). Mets le classeur et les images dans un même dossier compressé (.zip) et importe le .zip.'],
       ['Explication (facultatif) : la méthode ou la correction, montrée à l’élève à côté de la bonne réponse ({a} y est aussi remplacé par le nombre tiré au hasard).'],
-      ['Niveau : facultatif (ex. 2nde, 1re, TMSPC). Une question déjà dans la banque (même chapitre, même question) est mise à jour au lieu d’être ajoutée deux fois.']] },
+      ['Niveau : facultatif (ex. 2nde, 1re, TMSPC). Une question déjà dans la banque (même chapitre, même question) est mise à jour au lieu d’être ajoutée deux fois.'],
+      ['Feuille Autres types : colonne Type, et dans Elements un élément par ligne (Alt+Entrée dans la cellule) :'],
+      ['• Vrai/Faux : « V : affirmation » ou « F : affirmation ».   • Réponse courte : Reponse = le mot attendu (et ses variantes, une par ligne).'],
+      ['• Texte à trous : dans Question, chaque mot à trouver entre [[ ]] (variantes séparées par |, ex. [[raison|la raison]]) ; Intrus = mots pièges ; Menu = oui pour choisir les mots dans une liste.'],
+      ['• Relier : « gauche → droite » (Intrus = éléments de droite en trop).   • Ordre : les éléments dans le BON ordre (ils sont mélangés pour l’élève).'],
+      ['• Trier : Categories = les colonnes (une par ligne) ; Elements : « élément → colonne ».'],
+      ['• Plusieurs nombres : « étiquette → réponse » (ex. u0 = → a), avec nombres au hasard possibles (Variables).   • Expression : Reponse = l’expression (ex. a+b*n), Lettre = n, Etiquette = un =.']] },
   ];
 }
 
@@ -470,7 +726,17 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
     incomplet: 'Il y avait plusieurs bonnes réponses : lis toutes les propositions avant de valider.',
     autre: 'Relis l’explication de la correction, puis refais le calcul étape par étape.',
   };
-  const conseilDe = (l) => CONSEILS[l.erreur] || (l.type === 'qcm' ? 'Relis la leçon et l’explication de la correction : compare ta réponse à la bonne.' : CONSEILS.autre);
+  const CONSEILS_TYPES = {
+    vf: 'Relis la leçon, puis chaque affirmation mot à mot : un seul mot peut la rendre fausse.',
+    court: 'Relis la leçon : apprends le mot exact et son orthographe.',
+    trous: 'Relis la leçon : apprends les mots-clés de la phrase.',
+    relier: 'Relis la leçon et compare tes liaisons à la correction : quelles paires as-tu confondues ?',
+    ordre: 'Relis la méthode : quelle étape vient en premier, et pourquoi ?',
+    trier: 'Relis la leçon : pour chaque élément, cherche ce qui le fait aller dans une colonne.',
+    multi: 'Relis l’explication de la correction, puis refais chaque calcul étape par étape.',
+    expression: 'Relis la formule du cours, puis remplace chaque lettre par sa valeur.',
+  };
+  const conseilDe = (l) => CONSEILS[l.erreur] || CONSEILS_TYPES[l.type] || (l.type === 'qcm' ? 'Relis la leçon et l’explication de la correction : compare ta réponse à la bonne.' : CONSEILS.autre);
   function bilanEleve(lignes) {
     const notions = {};
     for (const l of lignes) {
@@ -646,7 +912,7 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
     } else ecrireClasseur(choix.filePath, feuillesDeLaBanque(qs));
     return { fichier: choix.filePath, nombre: qs.length };
   });
-  gerer('eval:apercu', (q) => { exigerProf(); const r = questionValide(q || {}); const x = instancier(r); return { enonce: x.enonce, attendu: texteAttendu(x), choix: x.choix, image: x.image, explication: x.explication }; });
+  gerer('eval:apercu', (q) => { exigerProf(); const r = questionValide(q || {}); const x = instancier(r); return { type: x.type, enonce: x.enonce, attendu: texteAttendu(x), choix: x.choix, image: x.image, explication: x.explication }; });
   gerer('eval:liste', () => { exigerProf(); return { evaluations: lireEvals() }; });
   gerer('eval:enregistrer', (d = {}) => {
     exigerProf();
@@ -764,6 +1030,16 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
   function typeErreur(x, rep) {
     if (rep === 'jsp') return { cle: 'jsp', libelle: '🤷 Je ne sais pas' };
     if (rep === undefined || rep === null || rep === '' || (Array.isArray(rep) && !rep.length)) return { cle: 'vide', libelle: '⏳ Pas de réponse' };
+    if (VUE[x.type]) {
+      if (x.type === 'court' || x.type === 'expression') return { cle: 'mot:' + normeMot(rep), libelle: `A répondu « ${texte(rep, 60)} »` };
+      const d = detailReponse(x, rep), r = enListe(rep), i = d.findIndex((v) => !v);
+      if (x.type === 'vf' && i >= 0) return { cle: 'vf:' + x.affirmations[i], libelle: `S’est trompé sur « ${x.affirmations[i]} »` };
+      if (x.type === 'relier' && i >= 0 && x.droite[r[i]] !== undefined) return { cle: 'relie:' + x.gauche[i] + '>' + x.droite[r[i]], libelle: `A relié « ${x.gauche[i]} » à « ${x.droite[r[i]]} »` };
+      if (x.type === 'trier' && i >= 0 && x.categories[r[i]] !== undefined) return { cle: 'trie:' + x.elements[i] + '>' + x.categories[r[i]], libelle: `A rangé « ${x.elements[i]} » dans « ${x.categories[r[i]]} »` };
+      if (x.type === 'trous' && i >= 0) return { cle: 'trou:' + normeMot(r[i]), libelle: `A écrit « ${texte(r[i], 40) || '…'} » au lieu de « ${x.trous[i][0]} »` };
+      const nj = d.filter(Boolean).length;
+      return nj ? { cle: 'partiel', libelle: `En partie juste (${nj} / ${d.length})` } : { cle: 'tout-faux', libelle: `Tout faux (0 / ${d.length})` };
+    }
     if (x.type === 'qcm') {
       const r = (Array.isArray(rep) ? rep : [rep]).map(Number);
       const fausses = r.filter((i) => !x.justes.includes(i));
@@ -912,7 +1188,8 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
       if (!/^\d{1,3}$/.test(k)) continue;
       if (Array.isArray(v) && v.some((x) => x && typeof x === 'object')) { reponses[k] = lignesValides(v); continue; } // exercice : lignes de réponse
       if (v && typeof v === 'object' && !Array.isArray(v)) { reponses[k] = tableauValide(v); continue; } // exercice : tableau
-      reponses[k] = Array.isArray(v) ? v.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x < 10).slice(0, 10) : texte(v, 80);
+      if (Array.isArray(v) && v.some((x) => typeof x === 'string')) { reponses[k] = v.slice(0, 20).map((x) => texte(x, 80)); continue; } // petits exercices : une réponse par élément
+      reponses[k] = Array.isArray(v) ? v.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x < 10).slice(0, 10) : texte(v, 120);
     }
     const calculs = (Array.isArray(d.calculs) ? d.calculs : []).slice(-400).map((c) => ({ q: Math.max(0, Math.min(999, Number(c.q) || 0)), expr: texte(c.expr, 160), res: texte(c.res, 40), t: texte(c.t, 30), ...(c.note ? { note: true, ...(c.math ? { math: true } : {}) } : {}) }));
     const precedente = lireJson(brouillon(m.sid), null);
@@ -1446,7 +1723,7 @@ function creerEvaluations({ app, ipcMain, espace, lireConfig, edition, dossierDo
     while (tirees.length < n) tirees.push(...melanger(pool).slice(0, n - tirees.length));
     return { questions: tirees.map((q) => { const x = instancier(q); return { ...x, multiple: x.type === 'qcm' && x.justes.length > 1 }; }) };
   });
-  gerer('entr:verifier', (x, rep) => ({ juste: estJuste(x, rep), attendu: texteAttendu(x) }));
+  gerer('entr:verifier', (x, rep) => ({ juste: estJuste(x, rep), attendu: texteAttendu(x), ...(VUE[x.type] ? { detail: detailReponse(x, rep) } : {}) }));
   gerer('entr:image', (nom) => {
     const el = moiEntr();
     if (!IMAGE.test(nom || '')) throw new Error('Image invalide.');

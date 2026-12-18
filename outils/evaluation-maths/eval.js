@@ -70,7 +70,9 @@
   // QCM : l'énoncé, les réponses en grandes tuiles (2 × 2) et « Je ne sais pas » en haut à droite.
   // Calcul : l'énoncé, la réponse et, juste à côté, la calculatrice (chaque calcul est gardé avec la question).
   const JSP = 'jsp';
-  const repondu = (n) => { const v = reponses[n]; return v !== undefined && v !== '' && !(Array.isArray(v) && !v.length); };
+  const TQ = window.TypesQuestions;
+  const petit = (q) => !!(q && TQ && TQ.gere(q.type)); // vrai/faux, relier, ordre… (types-questions.js)
+  const repondu = (n) => { const v = reponses[n]; if (petit(questions[n])) return TQ.repondu(questions[n], v); return v !== undefined && v !== '' && !(Array.isArray(v) && !v.length); };
   const LETTRES = 'ABCDEFGH';
   const EQ = window.Equations;
   const sansEtiquette = (t, imgs) => (imgs && imgs.length ? String(t).split(' ; ').filter((x) => !/^image [A-H]$/.test(x)).join(' ; ') : t); // réponse « image seule »
@@ -121,7 +123,7 @@
           </div>
           <div class="enonce">${tm(q.enonce)}</div>
           ${q.image ? `<img class="illus" data-image="${echapper(q.image)}" alt="Illustration de la question">` : ''}
-          ${q.type === 'qcm'
+          ${petit(q) ? `<div id="zone-tq">${TQ.html(q, jsp ? undefined : reponses[courant])}</div>` : q.type === 'qcm'
             ? `<div class="tuiles">${q.choix.map((c, i) => { const im = q.choixImages && q.choixImages[i]; const t = im && /^image [A-H]$/.test(c) ? '' : c;
               return `<button class="tuile ${coches.includes(i) ? 'choisie' : ''} ${im ? 'avec-image' : ''}" data-choix="${i}"><span class="lettre">${LETTRES[i]}</span>${im ? `<img class="tuile-img" data-image="${echapper(im)}" alt="Réponse ${LETTRES[i]}">` : ''}${t ? `<span>${tm(t)}</span>` : ''}</button>`; }).join('')}</div>
                <p class="aide">${q.multiple ? 'Plusieurs réponses sont justes : clique sur toutes les bonnes.' : 'Une seule réponse est juste.'}</p>`
@@ -147,7 +149,7 @@
                   </div>
                 </div>` : ''}
               </div>`}
-          ${q.type === 'qcm' ? zoneValider : ''}
+          ${q.type === 'qcm' || petit(q) ? zoneValider : ''}
         </div>
       </div>
       <div class="pied">
@@ -185,6 +187,16 @@
       valides.delete(courant); // réponse changée : à valider de nouveau
       enregistrer(); afficher();
     }));
+    const zoneTq = document.getElementById('zone-tq');
+    if (zoneTq) {
+      TQ.brancher(zoneTq, q, reponses[courant], (r) => {
+        reponses[courant] = r; document.getElementById('jsp').classList.remove('actif');
+        if (valides.has(courant)) { valides.delete(courant); majValider(); }
+        const b = document.getElementById('valider'); if (b && !valides.has(courant)) b.disabled = !repondu(courant);
+        majNumeros(); enregistrer();
+      });
+      zoneTq.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input') && repondu(courant)) { e.preventDefault(); valider(); } });
+    }
     const rep = document.getElementById('rep');
     if (rep) {
       const apercuRep = () => { document.getElementById('rep-apercu').innerHTML = /[\/^√_]/.test(rep.value) ? maths(rep.value) : ''; };

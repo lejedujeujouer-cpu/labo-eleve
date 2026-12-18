@@ -6,7 +6,8 @@
 (function () {
   const api = window.parent && window.parent.labo && window.parent.labo.evaluations;
   const app = document.getElementById('app');
-  const EQ = window.Equations, M = window.CalculatriceMoteur;
+  const EQ = window.Equations, M = window.CalculatriceMoteur, TQ = window.TypesQuestions;
+  const petit = (x) => !!(TQ && TQ.gere(x.type)); // vrai/faux, relier, ordre… (types-questions.js)
   const echapper = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tm = (t) => (EQ && EQ.texteAvecMaths ? EQ.texteAvecMaths(t) : echapper(t));
   const maths = (t) => { try { return EQ && String(t || '').trim() ? EQ.rendre(String(t)) : echapper(t); } catch { return echapper(t); } };
@@ -163,7 +164,7 @@
         <div class="zone-question"><div class="carte ${x.type}">
           <div class="enonce">${tm(x.enonce)}</div>
           ${x.image ? `<img class="illus" data-image="${echapper(x.image)}" alt="Illustration">` : ''}
-          ${x.type === 'qcm'
+          ${petit(x) ? `<div id="zone-tq">${TQ.html(x)}</div>` : x.type === 'qcm'
             ? `<div class="tuiles">${x.choix.map((c, i) => { const im = x.choixImages && x.choixImages[i]; const t = im && /^image [A-H]$/.test(c) ? '' : c;
               return `<button class="tuile ${im ? 'avec-image' : ''}" data-choix="${i}"><span class="lettre">${LETTRES[i]}</span>${im ? `<img class="tuile-img" data-image="${echapper(im)}" alt="">` : ''}${t ? `<span>${tm(t)}</span>` : ''}</button>`; }).join('')}</div>
                <p class="aide">${x.multiple ? 'Plusieurs réponses sont justes : clique sur toutes les bonnes.' : 'Une seule réponse est juste.'}</p>`
@@ -174,8 +175,14 @@
         </div></div></div>`;
       chargerImages(app);
       brancherCours('cours-q');
-      let rep = x.type === 'qcm' && x.multiple ? [] : '';
-      const pret = () => { document.getElementById('verifier').disabled = Array.isArray(rep) ? !rep.length : String(rep).trim() === ''; };
+      let rep = petit(x) ? undefined : x.type === 'qcm' && x.multiple ? [] : '';
+      const pret = () => { document.getElementById('verifier').disabled = petit(x) ? !TQ.complet(x, rep) : Array.isArray(rep) ? !rep.length : String(rep).trim() === ''; };
+      const zoneTq = document.getElementById('zone-tq');
+      if (zoneTq) {
+        TQ.brancher(zoneTq, x, rep, (r) => { rep = r; pret(); });
+        zoneTq.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input') && !document.getElementById('verifier').disabled) document.getElementById('verifier').click(); });
+        zoneTq.querySelector('input')?.focus();
+      }
       app.querySelectorAll('[data-choix]').forEach((b) => b.addEventListener('click', () => {
         if (b.disabled) return;
         const i = +b.dataset.choix;
@@ -199,6 +206,7 @@
         const v = await api.entrVerifier(x, rep);
         if (!v.ok) return;
         resultats[n] = v.juste;
+        if (zoneTq) TQ.corriger(zoneTq, x, v.detail);
         app.querySelectorAll('[data-choix]').forEach((t) => { const i = +t.dataset.choix; t.disabled = true; if (x.justes && x.justes.includes(i)) t.classList.add('bonne-rep'); else if (t.classList.contains('choisie')) t.classList.add('mauvaise-rep'); });
         if (champ) champ.disabled = true;
         document.querySelector('.zone-valider').style.display = 'none';

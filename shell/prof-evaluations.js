@@ -25,6 +25,11 @@
   // ---------- Banque de questions : un dossier par chapitre (Cours + Automatismes) ----------
   const CLE = (q) => `${q.chapitre} › ${q.notion}`;
   const parNom = (a, b) => a.localeCompare(b, 'fr', { numeric: true });
+  // Formats de réponse (voir evaluations.js) ; les « petits exercices » s'affichent chez l'élève avec types-questions.js.
+  const FORMATS = [['qcm', 'Réponses proposées (QCM)'], ['calcul', 'Un nombre'], ['vf', 'Vrai / Faux'], ['court', 'Réponse courte (un mot)'], ['trous', 'Texte à trous'],
+    ['relier', 'Relier'], ['ordre', 'Remettre dans l’ordre'], ['trier', 'Trier dans des colonnes'], ['multi', 'Plusieurs nombres'], ['expression', 'Expression (ex. 2 + 3n)']];
+  const BADGES = { qcm: 'QCM', calcul: 'Nombre', vf: 'Vrai/Faux', court: 'Mot', trous: 'Trous', relier: 'Relier', ordre: 'Ordre', trier: 'Trier', multi: 'Nombres', expression: 'Expression' };
+  const AVEC_NOMBRES = ['calcul', 'trous', 'multi', 'expression'];
   const images = new Map(); // nom → adresse (data:) déjà chargée
   async function urlImage(nom) {
     if (!nom) return '';
@@ -51,7 +56,7 @@
       const deChap = qs.filter((q) => q.chapitre === courant);
       const cours = deChap.filter((q) => q.partie === 'cours');
       const autos = [...new Set(deChap.filter((q) => q.partie === 'automatisme').map((q) => q.notion))].sort(parNom);
-      const ligneQ = (q) => `<div class="eval-q">${q.image ? `<img class="eval-mini" data-image="${e$(q.image)}" alt="">` : ''}<span class="eval-badge ${q.type}">${q.type === 'qcm' ? 'QCM' : 'Nombre'}</span><span class="eval-q-texte">${tm(q.enonce)}</span>${q.niveau ? `<span class="eval-badge niveau">${e$(q.niveau)}</span>` : ''}
+      const ligneQ = (q) => `<div class="eval-q">${q.image ? `<img class="eval-mini" data-image="${e$(q.image)}" alt="">` : ''}<span class="eval-badge ${q.type}">${BADGES[q.type] || q.type}</span><span class="eval-q-texte">${tm(q.enonce)}</span>${q.niveau ? `<span class="eval-badge niveau">${e$(q.niveau)}</span>` : ''}
         <button class="lien" data-modifier="${e$(q.id)}">Modifier</button><button class="lien danger" data-supprimer="${e$(q.id)}">Supprimer</button></div>`;
       zone.innerHTML = `<div class="rangee eval-excel">
           <button class="principal" data-importer title="Classeur Excel, dossier compressé .zip (classeur ou questions.json + images), ou fichier .json">📥 Importer (Excel, .zip avec images)</button>
@@ -126,7 +131,7 @@
         const blocs = [];
         for (const [i, q] of liste.entries()) {
           const essais = [];
-          for (let k = 0; k < (q.type === 'qcm' ? 1 : NB); k++) essais.push(await E.apercu(q));
+          for (let k = 0; k < (q.type === 'calcul' || (AVEC_NOMBRES.includes(q.type) && (q.variables || []).length) ? NB : 1); k++) essais.push(await E.apercu(q));
           const erreur = essais.find((r) => !r.ok);
           blocs.push(`<div class="exemple-q${erreur ? ' en-erreur' : ''}"><div class="exemple-num">Question ${i + 1}<span class="espace"></span><button class="lien" data-modifier-ex="${e$(q.id)}">Modifier</button></div>
             ${erreur ? `<p class="exemple-erreur">⚠ ${e$(erreur.message)}</p><p class="note-prof">Modèle : ${e$(q.enonce)}</p>`
@@ -154,19 +159,21 @@
           <label>Chapitre <input name="chapitre" list="liste-chap" value="${e$(q.chapitre || '')}" required><datalist id="liste-chap">${chapitres.map((c) => `<option value="${e$(c)}">`).join('')}</datalist></label>
           <label>${auto ? 'Automatisme' : 'Notion (facultatif)'} <input name="notion" list="liste-autos" value="${e$(q.notion && q.notion !== q.chapitre ? q.notion : '')}" ${auto ? 'required placeholder="ex. Coefficient multiplicateur"' : 'placeholder="ex. Moyenne"'}><datalist id="liste-autos">${autosDuChap.map((n) => `<option value="${e$(n)}">`).join('')}</datalist></label>
         </div>
-        <div class="eval-format"><b>Réponse :</b>
-          <label class="case"><input type="radio" name="format" value="qcm" ${q.type === 'qcm' ? 'checked' : ''}> réponses proposées (QCM)</label>
-          <label class="case"><input type="radio" name="format" value="calcul" ${q.type !== 'qcm' ? 'checked' : ''}> un nombre</label></div>
+        <div class="eval-format"><b>Type de question :</b>
+          ${FORMATS.map(([v, n]) => `<label class="case format-${v}"><input type="radio" name="format" value="${v}" ${(q.type || 'calcul') === v ? 'checked' : ''}> ${n}</label>`).join('')}</div>
         <label>Question <textarea name="enonce" rows="3" required placeholder="${auto ? 'ex. Une hausse de 25 % correspond à un coefficient multiplicateur de…' : 'ex. La médiane d\'une série…'}">${e$(q.enonce || '')}</textarea></label>
         <div class="eval-image" id="zone-image"></div>
         <div id="bloc-qcm"><b>Réponses proposées</b> <span class="note-prof" style="display:inline">(coche la ou les bonnes ; elles sont mélangées pour chaque élève)</span>
           <div id="choix">${choix.map((c) => ligneChoix(c)).join('')}</div><button type="button" class="lien" id="ajout-choix">+ une réponse</button></div>
-        <div id="bloc-nombre">
+        <div id="bloc-nombre" data-formats="calcul">
           <div class="eval-ligne3">
-            <label>Réponse attendue <input name="reponse" value="${e$(q.reponse || '')}" placeholder="ex. 1,25"></label>
+            <label>Réponse attendue <input name="reponse" value="${e$(q.type === 'calcul' ? q.reponse || '' : '')}" placeholder="ex. 1,25"></label>
             <label>Unité <input name="unite" value="${e$(q.unite || '')}" placeholder="ex. €"></label>
             <label>Tolérance (±) <input name="tolerance" value="${e$(q.tolerance ?? 0)}" inputmode="decimal"></label>
           </div>
+        </div>
+        ${blocsAutres(q)}
+        <div id="bloc-vars" data-formats="calcul trous multi expression">
           <details ${vars.length ? 'open' : ''}><summary>🎲 Nombres tirés au hasard (facultatif) : chaque élève a ses propres nombres</summary>
             <p class="note-prof">Dans la question, <b>{a}</b> est remplacé par la valeur de a ; <b>{= a*2}</b> affiche un calcul. La réponse attendue devient alors une formule (ex. <b>1+a/100</b>).</p>
             <div id="vars">${vars.map((v) => ligneVar(v)).join('')}</div><button type="button" class="lien" id="ajout-var">+ un nombre au hasard</button>
@@ -183,7 +190,8 @@
       </form>`;
       const f = zone.querySelector('#form-q');
       const format = () => f.querySelector('[name=format]:checked').value;
-      const majFormat = () => { f.querySelector('#bloc-qcm').hidden = format() !== 'qcm'; f.querySelector('#bloc-nombre').hidden = format() === 'qcm'; };
+      const majFormat = () => { f.querySelector('#bloc-qcm').hidden = format() !== 'qcm'; f.querySelectorAll('[data-formats]').forEach((b) => { b.hidden = !b.dataset.formats.split(' ').includes(format()); }); };
+      brancherAutres(f);
       f.querySelectorAll('[name=format]').forEach((x) => x.addEventListener('change', majFormat));
       majFormat();
       const afficherImage = async () => {
@@ -198,14 +206,16 @@
       E.referentiel && E.referentiel().then((rr) => { if (!rr.ok) return;
         f.competence.insertAdjacentHTML('beforeend', rr.referentiel.competences.map((c) => `<option value="${e$(c.id)}" ${q.competence === c.id ? 'selected' : ''}>${e$(c.nom)}</option>`).join(''));
         f.objectif.insertAdjacentHTML('beforeend', rr.referentiel.objectifs.map((o) => `<option value="${e$(o.id)}" ${q.objectif === o.id ? 'selected' : ''}>${e$((o.sequence ? o.sequence + ' · ' : '') + o.nom)}</option>`).join('')); });
+      const lireVars = () => [...f.querySelectorAll('.ligne-var')].map((l) => ({ nom: l.querySelector('[name=vn]').value, min: l.querySelector('[name=vmin]').value.replace(',', '.'), max: l.querySelector('[name=vmax]').value.replace(',', '.'), pas: l.querySelector('[name=vpas]').value.replace(',', '.') }));
       const lire = () => {
         const d = { id: q.id, partie: q.partie, type: format(), chapitre: f.chapitre.value, notion: f.notion.value || f.chapitre.value, enonce: f.enonce.value, image, niveau: q.niveau, explication: f.explication.value, competence: f.competence.value || q.competence || '', objectif: f.objectif.value || q.objectif || '', points: f.points.value };
         if (d.type === 'qcm') d.choix = [...f.querySelectorAll('.ligne-choix')].map((l) => ({ texte: l.querySelector('[name=ct]').value, juste: l.querySelector('[name=cj]').checked, image: l.dataset.image || null }));
+        else if (d.type !== 'calcul') Object.assign(d, lireAutres(f, d.type), AVEC_NOMBRES.includes(d.type) ? { variables: lireVars() } : {});
         else Object.assign(d, { reponse: f.reponse.value.replace(/(\d),(\d)/g, '$1.$2'), tolerance: f.tolerance.value, unite: f.unite.value, variables: [...f.querySelectorAll('.ligne-var')].map((l) => ({ nom: l.querySelector('[name=vn]').value, min: l.querySelector('[name=vmin]').value.replace(',', '.'), max: l.querySelector('[name=vmax]').value.replace(',', '.'), pas: l.querySelector('[name=vpas]').value.replace(',', '.') })) });
         return d;
       };
       const brancherSuppr = () => {
-        f.querySelectorAll('[data-retirer]').forEach((b) => { b.onclick = () => b.closest('.ligne-choix, .ligne-var').remove(); });
+        f.querySelectorAll('[data-retirer]').forEach((b) => { b.onclick = () => b.closest('.ligne-choix, .ligne-var, .ligne-autre').remove(); });
         // image d'une réponse : ajouter / retirer
         f.querySelectorAll('[data-image-choix]').forEach((b) => { b.onclick = async () => {
           const l = b.closest('.ligne-choix');
@@ -237,6 +247,64 @@
         courant = r.question.chapitre;
         liste();
       });
+    }
+    // ----- Blocs des petits exercices (vrai/faux, mot, trous, relier, ordre, trier, plusieurs nombres, expression) -----
+    const ligneAutre = (champs) => `<div class="ligne-autre">${champs}<button type="button" class="lien danger" data-retirer title="Retirer">✕</button></div>`;
+    const ligneVf = (a = { texte: '', vrai: true }) => ligneAutre(`<input name="vt" value="${e$(a.texte)}" placeholder="Affirmation (ex. La suite 2 ; 5 ; 8 est arithmétique.)"><label class="case"><input type="checkbox" name="vv" ${a.vrai ? 'checked' : ''}> vraie</label>`);
+    const lignePaire = (p = { gauche: '', droite: '' }) => ligneAutre(`<input name="pg" value="${e$(p.gauche)}" placeholder="À gauche (ex. Masse)"><span>→</span><input name="pd" value="${e$(p.droite)}" placeholder="À droite (ex. kg)">`);
+    const ligneTri = (x = { texte: '', categorie: 0 }) => ligneAutre(`<input name="tt" value="${e$(x.texte)}" placeholder="Élément à ranger (ex. pH = 2)"><span>→</span><select name="tc" data-cat="${x.categorie}"></select>`);
+    const ligneChamp = (c = { etiquette: '', reponse: '', unite: '', tolerance: 0 }) => ligneAutre(`<input name="me" value="${e$(c.etiquette)}" placeholder="Étiquette (ex. u₀ =)" size="10"><input name="mr" value="${e$(c.reponse)}" placeholder="Réponse (ex. 2 ou a)"><input name="mu" value="${e$(c.unite)}" placeholder="Unité" size="6"><input name="mt" value="${e$(c.tolerance || 0)}" title="Tolérance (±)" size="4">`);
+    const lignes = (t) => (t || []).join('\n');
+    function blocsAutres(q) {
+      const t = q.type;
+      return `<div data-formats="vf"><b>Affirmations</b> <span class="note-prof" style="display:inline">(coche celles qui sont vraies ; elles sont mélangées pour chaque élève)</span>
+          <div id="liste-vf">${(t === 'vf' && q.affirmations.length ? q.affirmations : [{ texte: '', vrai: true }, { texte: '', vrai: false }]).map(ligneVf).join('')}</div><button type="button" class="lien" data-ajout-ligne="vf">+ une affirmation</button></div>
+        <div data-formats="court"><label>Réponses acceptées (une par ligne : le mot attendu, puis ses autres écritures) <textarea name="reponses" rows="3" placeholder="raison&#10;la raison">${e$(t === 'court' ? lignes(q.reponses) : '')}</textarea></label>
+          <p class="note-prof">Majuscules, accents, article (le, la, l’…) et une petite faute de frappe sur un mot long sont acceptés.</p></div>
+        <div data-formats="trous"><p class="note-prof">Dans la question, mets chaque mot à trouver entre doubles crochets : <b>Une suite est [[arithmétique]] si on ajoute toujours la même [[raison]].</b> Plusieurs écritures acceptées : <b>[[raison|la raison]]</b>. Un nombre calculé : <b>[[{= a*2}]]</b>.</p>
+          <label class="case"><input type="checkbox" name="liste" ${t === 'trous' && q.liste ? 'checked' : ''}> Les mots sont proposés dans un menu (sinon l’élève les écrit)</label>
+          <label>Mots pièges ajoutés au menu (un par ligne, facultatif) <textarea name="intrus-trous" rows="2" placeholder="géométrique">${e$(t === 'trous' ? lignes(q.intrus) : '')}</textarea></label></div>
+        <div data-formats="relier"><b>Paires à relier</b> <span class="note-prof" style="display:inline">(les deux colonnes sont mélangées pour chaque élève)</span>
+          <div id="liste-relier">${(t === 'relier' ? q.paires : [{}, {}, {}].map(() => ({ gauche: '', droite: '' }))).map(lignePaire).join('')}</div><button type="button" class="lien" data-ajout-ligne="relier">+ une paire</button>
+          <label>Éléments de droite en trop, pour piéger (un par ligne, facultatif) <textarea name="intrus-relier" rows="2">${e$(t === 'relier' ? lignes(q.intrus) : '')}</textarea></label></div>
+        <div data-formats="ordre"><label>Éléments dans le BON ordre (un par ligne ; ils sont mélangés pour l’élève) <textarea name="elements-ordre" rows="5" placeholder="Lire l’énoncé&#10;Identifier u₀ et r&#10;Écrire uₙ = u₀ + n × r&#10;Calculer">${e$(t === 'ordre' ? lignes(q.elements) : '')}</textarea></label></div>
+        <div data-formats="trier"><label>Colonnes (une par ligne, de 2 à 4) <textarea name="categories" rows="3" placeholder="Acide&#10;Basique">${e$(t === 'trier' ? lignes(q.categories) : '')}</textarea></label>
+          <b>Éléments à ranger</b><div id="liste-trier">${(t === 'trier' ? q.elements : [{ texte: '', categorie: 0 }, { texte: '', categorie: 1 }]).map(ligneTri).join('')}</div><button type="button" class="lien" data-ajout-ligne="trier">+ un élément</button></div>
+        <div data-formats="multi"><b>Réponses attendues</b> <span class="note-prof" style="display:inline">(un nombre ou une formule avec les nombres au hasard, ex. a+b)</span>
+          <div id="liste-multi">${(t === 'multi' ? q.champs : [{ etiquette: '', reponse: '' }, { etiquette: '', reponse: '' }]).map(ligneChamp).join('')}</div><button type="button" class="lien" data-ajout-ligne="multi">+ une réponse</button></div>
+        <div data-formats="expression"><div class="eval-ligne3">
+            <label>Étiquette (facultatif) <input name="etiquette" value="${e$(t === 'expression' ? q.etiquette || '' : '')}" placeholder="ex. uₙ ="></label>
+            <label>Lettre <input name="lettre" value="${e$(t === 'expression' ? q.lettre || 'x' : 'n')}" maxlength="1" size="2"></label>
+            <label>Expression attendue <input name="expression" value="${e$(t === 'expression' ? q.reponse || '' : '')}" placeholder="ex. a+b*n ou 2+3*n"></label></div>
+          <p class="note-prof">Toute écriture équivalente est acceptée (3n + 2, 2 + n × 3…). Avec des nombres au hasard, utilise leurs noms dans l’expression (ex. a+b*n).</p></div>`;
+    }
+    function brancherAutres(f) {
+      const majCats = () => {
+        const cats = f.querySelector('[name=categories]').value.split('\n').map((x) => x.trim()).filter(Boolean);
+        f.querySelectorAll('[name=tc]').forEach((s) => { const v = s.value !== '' ? s.value : s.dataset.cat; s.innerHTML = (cats.length ? cats : ['(écris les colonnes)']).map((c, k) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${e$(c)}</option>`).join(''); });
+      };
+      f.querySelector('[name=categories]').addEventListener('input', majCats);
+      const AJOUTS = { vf: ['#liste-vf', ligneVf], relier: ['#liste-relier', lignePaire], trier: ['#liste-trier', ligneTri], multi: ['#liste-multi', ligneChamp] };
+      f.querySelectorAll('[data-ajout-ligne]').forEach((b) => b.addEventListener('click', () => {
+        const [sel, fn] = AJOUTS[b.dataset.ajoutLigne]; f.querySelector(sel).insertAdjacentHTML('beforeend', fn());
+        f.querySelectorAll('[data-retirer]').forEach((x) => { x.onclick = () => x.closest('.ligne-choix, .ligne-var, .ligne-autre').remove(); });
+        majCats();
+      }));
+      majCats();
+    }
+    function lireAutres(f, type) {
+      const val = (n) => f.querySelector(`[name="${n}"]`).value;
+      const parLigne = (n) => val(n).split('\n').map((x) => x.trim()).filter(Boolean);
+      const ligs = (sel) => [...f.querySelectorAll(`${sel} .ligne-autre`)];
+      if (type === 'vf') return { affirmations: ligs('#liste-vf').map((l) => ({ texte: l.querySelector('[name=vt]').value, vrai: l.querySelector('[name=vv]').checked })) };
+      if (type === 'court') return { reponses: parLigne('reponses') };
+      if (type === 'trous') return { liste: f.querySelector('[name=liste]').checked, intrus: parLigne('intrus-trous') };
+      if (type === 'relier') return { paires: ligs('#liste-relier').map((l) => ({ gauche: l.querySelector('[name=pg]').value, droite: l.querySelector('[name=pd]').value })), intrus: parLigne('intrus-relier') };
+      if (type === 'ordre') return { elements: parLigne('elements-ordre') };
+      if (type === 'trier') return { categories: parLigne('categories'), elements: ligs('#liste-trier').map((l) => ({ texte: l.querySelector('[name=tt]').value, categorie: Number(l.querySelector('[name=tc]').value) })) };
+      if (type === 'multi') return { champs: ligs('#liste-multi').map((l) => ({ etiquette: l.querySelector('[name=me]').value, reponse: l.querySelector('[name=mr]').value.replace(/(\d),(\d)/g, '$1.$2'), unite: l.querySelector('[name=mu]').value, tolerance: l.querySelector('[name=mt]').value })) };
+      if (type === 'expression') return { etiquette: val('etiquette'), lettre: val('lettre'), reponse: val('expression').replace(/(\d),(\d)/g, '$1.$2') };
+      return {};
     }
     const ligneChoix = (c) => `<div class="ligne-choix" data-image="${e$(c.image || '')}"><input type="checkbox" name="cj" ${c.juste ? 'checked' : ''} title="Bonne réponse"><img class="img-choix" hidden alt=""><input name="ct" value="${e$(c.texte)}" placeholder="Réponse proposée (ou seulement une image)"><button type="button" class="secondaire petit" data-image-choix title="Ajouter une image à cette réponse">🖼</button><button type="button" class="lien" data-retirer title="Retirer">✕</button></div>`;
     const ligneVar = (v) => `<div class="ligne-var"><input name="vn" value="${e$(v.nom)}" size="3" title="Nom (une lettre)"><span>de</span><input name="vmin" value="${e$(v.min)}" size="6"><span>à</span><input name="vmax" value="${e$(v.max)}" size="6"><span>par pas de</span><input name="vpas" value="${e$(v.pas)}" size="5"><button type="button" class="lien" data-retirer title="Retirer">✕</button></div>`;
